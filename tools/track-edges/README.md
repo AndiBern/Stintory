@@ -11,6 +11,10 @@ laps, was 0.7–2.6 m off LMU's own edges (median) and up to 5 m in chicanes.
 Driven edges at Silverstone in LMU were 0.05 m off (median, 90 % within
 0.18 m).
 
+Games that model the same layout differ only by their coordinate system.
+Edges built in one game can be moved into another with `align` and a single
+edge lap there (section 5).
+
 ## 1. Record the edge laps
 
 1. In Stintory, turn on *Settings → Advanced → Keep raw recordings*.
@@ -114,6 +118,55 @@ other laps: outer tyre more than 0.3 m beyond a line in 13.0 % of samples, more 
   grey and the game's edge points (LMU) in green. Zoom into the corners: the
   grey laps should touch the lines at the apexes and the exits.
 
+## 5. Use the edges in another game
+
+When another game has the same layout, one edge lap in that game is enough.
+`align` turns and moves the existing edges (the reference) onto the lap you
+drove, and writes them in that game's coordinates, starting at that game's
+start/finish line. Start lines may be in different places in the two
+games; that doesn't matter.
+
+1. Drive a full lap with the tyres on one of the lines (left or right),
+   as in section 1. A lap on the other line as well makes the check
+   stronger, but isn't needed.
+2. Find its lap number with `laps`.
+3. Align:
+
+```sh
+cargo run --release -p sy-track-edges -- align silverstone-lmu.json \
+  telemetry_examples/F125/f1_25-….syraw --left 1 --half-width 0.95 \
+  --out silverstone-f1.json --svg silverstone-f1.svg
+```
+
+The options are those of `build`, except that `--left` and `--right` are
+each optional (give at least one) and the point spacing is the
+reference's.
+
+```text
+F1 25 · Silverstone · McLaren (F1 26)
+reference: lmu · Silverstone Grand Prix Circuit - WEC (5.87 km) (silverstone-lmu.json)
+fit: reference turned by 0.789° and moved by -44.4 / -14.8 m
+fit: driven left line to the reference: median 0.10 m, 10–90 % 0.02 … 0.23 m, max 0.42 m; largest: 0.42 m at 5568 m, 0.40 m at 132 m, 0.37 m at 899 m
+track width: median 14.77 m, 10–90 % 12.18 … 15.18 m
+other laps: outer tyre more than 0.3 m beyond a line in 6.4 % of samples, more than 2 m in 0.6 % (…)
+```
+
+- **fit**: how far the driven line is from the reference after the
+  alignment, and the three places (metres after this game's line) where
+  it's furthest. Around 0.1 m median is as good as driving gets. If the
+  median is over 0.3 m or 90 % over 0.6 m, the tool prints a warning: the
+  layouts may differ, or the tyres weren't on the line. Check those places
+  in the plot.
+- The remaining lines are those of `build`. "Other laps" counts every lap
+  except the given edge laps, so an edge lap on the other side lowers the
+  share.
+
+Measured at Silverstone between LMU and F1 25: the transforms from the left
+lap only, the right lap only and both agreed within 0.1 m. The side that
+wasn't driven matched the edge driven in F1 within 0.07–0.10 m (median,
+max 0.5 m). The other way round, F1's edges aligned into LMU with one LMU
+lap were 0.11 m from LMU's own edge points (median, 90 % within 0.28 m).
+
 ## Output format
 
 ```json
@@ -141,6 +194,12 @@ other laps: outer tyre more than 0.3 m beyond a line in 13.0 % of samples, more 
 start/finish line and run in the direction of travel. Coordinates are in
 centimetre steps.
 
+A file from `align` has `"method": "reference aligned with driven lines"`
+in `source`, plus `reference` (the reference's game, track and source) and
+`reference_to_this` (`rotation_deg`, counter-clockwise, and `shift_m`:
+reference coordinates are turned around the origin, then moved). A lap that
+wasn't used is `null`.
+
 ## How it works
 
 1. The `.syraw` files are replayed through the app's own decoder and lap
@@ -152,7 +211,14 @@ centimetre steps.
    taken over ±1.5 m, and every point is moved sideways by the half width:
    to the left on the left lap, to the right on the right lap.
 3. The moved lines are resampled at `--spacing`.
-4. For LMU, the tool also reads the scoring data's `path_lateral` (the car's
+4. `align` (no scaling, no mirroring): it puts the centres of the driven
+   and reference lines on top of each other and tries every whole degree
+   of rotation. Then it repeatedly pairs each driven point (every 2 m) with
+   the nearest point of the reference line on the same side, drops the
+   worst 5 % of pairs and solves for the best rotation and shift. This
+   needs full laps: the first step assumes both lines cover the whole
+   track.
+5. For LMU, the tool also reads the scoring data's `path_lateral` (the car's
    distance from the game's "center" path, + = right) and `track_edge` (the
    edge on the car's side, measured from the same path). Their difference is
    the distance from the car to the edge, which gives the game's edge
@@ -165,6 +231,9 @@ centimetre steps.
   have GPS positions, but the tool only reads `.syraw` files.
 - **F1 25 and iRacing** don't report their own edges, so for them the only
   checks are the "other laps" line and the plot.
-- Edges built in one game can't be used for another game's version of the
-  same track.
+- `align` needs a full edge lap. Pieces of a lap aren't enough for the
+  first step, and in a test two 300 m pieces were fitted 1–10 m off.
+- `align` has been checked at Silverstone only (LMU and F1 25). A game
+  whose version of a track isn't laser-scanned may differ in shape. The fit
+  line and its warning show that.
 - The app doesn't show the edges yet.

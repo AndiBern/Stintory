@@ -3,7 +3,7 @@
 
 [package]
 name = "sy-track-edges"
-description = "Builds track edge lines from two laps driven with the tyres on the white lines"
+description = "Builds track edge lines from laps driven with the tyres on the white lines, and moves them between games"
 license = "AGPL-3.0-or-later"
 publish = false
 version.workspace = true
