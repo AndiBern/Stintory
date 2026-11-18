@@ -11,6 +11,7 @@ mod data;
 mod geom;
 mod lmu;
 mod svg;
+mod view;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -32,6 +33,7 @@ usage:
                     [--name <text>] [--replace] [--data <dir>] [--svg <check.svg>] [--spacing <m>]
   track-edges align <file.syraw>... --layout <id> [--left <lap>] [--right <lap>] --half-width <m>
                     [--data <dir>] [--svg <check.svg>]
+  track-edges view  [<file.syraw>...] --layout <id> [--half-width <m>] [--data <dir>] [--port <n>]
 
 <lap> is the number in the first column of `track-edges laps`.
 --half-width: distance from the car's centre to the outer edge of its tyres.
@@ -47,6 +49,7 @@ fn main() -> ExitCode {
         Some("laps") => load(files_of(&args[1..])).map(|r| list(&r)),
         Some("build") => build(&args[1..]),
         Some("align") => align_cmd(&args[1..]),
+        Some("view") => view::view(&args[1..]),
         _ => Err(USAGE.to_string()),
     };
     match result {
@@ -75,6 +78,24 @@ struct LapInfo {
     /// Positions in the map plane, with the speed (m/s) at each
     pos: Vec<P>,
     speed: Vec<f64>,
+    /// Surface under each wheel (FL, FR, RL, RR) at each position: true =
+    /// off the tarmac (kerb, grass, gravel …); None if the game has no
+    /// such channel
+    off_tarmac: Option<[Vec<bool>; 4]>,
+    /// Kerb (rumble strip) under each wheel, like `off_tarmac`
+    kerb: Option<[Vec<bool>; 4]>,
+}
+
+/// The per-wheel surface channels of a game, with the values that mean
+/// tarmac and kerb.
+fn surface_channels(game: GameId) -> Option<(&'static str, &'static [i64], i64)> {
+    match game {
+        // 0 dry, 1 wet, 2 grass, 3 dirt, 4 gravel, 5 rumble strip, 6 special
+        GameId::Lmu => Some(("lmu.surface_", &[0, 1, 6], 5)),
+        // 0 tarmac, 1 rumble strip, 4 gravel, 7 grass, …
+        GameId::F1_25 => Some(("f1.surface_", &[0], 1)),
+        GameId::Iracing => None,
+    }
 }
 
 struct Recording {
@@ -180,12 +201,36 @@ fn load(files: Vec<PathBuf>) -> Result<Recording, String> {
                     ch(names::SPEED),
                     ch(names::TIME),
                 );
+                let game = sessions
+                    .get(*session_index.get(&l.lap.session_id).unwrap_or(&0))
+                    .map(|s: &SessionInfo| s.game);
+                let surface = game.and_then(surface_channels).and_then(|(prefix, _, _)| {
+                    let w: Vec<Vec<f64>> = ["fl", "fr", "rl", "rr"]
+                        .iter()
+                        .map(|w| ch(&format!("{prefix}{w}")))
+                        .collect();
+                    w.iter().all(|c| !c.is_empty()).then_some(w)
+                });
+                let (tarmac, kerb_value) = game
+                    .and_then(surface_channels)
+                    .map_or((&[][..], -1), |(_, t, k)| (t, k));
                 let mut pos = Vec::new();
                 let mut speed = Vec::new();
+                let mut off: [Vec<bool>; 4] = Default::default();
+                let mut kerb: [Vec<bool>; 4] = Default::default();
                 for i in 0..x.len().min(y.len()) {
                     if x[i].is_finite() && y[i].is_finite() {
                         pos.push([x[i], y[i]]);
                         speed.push(v.get(i).copied().unwrap_or(f64::NAN));
+                        if let Some(w) = &surface {
+                            for k in 0..4 {
+                                let s = w[k].get(i).copied().unwrap_or(f64::NAN);
+                                let known = s.is_finite();
+                                let s = s as i64;
+                                off[k].push(known && !tarmac.contains(&s));
+                                kerb[k].push(known && s == kerb_value);
+                            }
+                        }
                     }
                 }
                 let time_s = l.lap.lap_time_ms.map_or_else(
@@ -199,6 +244,8 @@ fn load(files: Vec<PathBuf>) -> Result<Recording, String> {
                     time_s,
                     pos,
                     speed,
+                    off_tarmac: surface.is_some().then_some(off),
+                    kerb: surface.is_some().then_some(kerb),
                 });
             }
         }

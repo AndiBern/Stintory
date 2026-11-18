@@ -1,0 +1,659 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 The Stintory Contributors -->
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Track edges</title>
+		<style>
+			:root {
+				--bg: #161619;
+				--panel: #212125;
+				--line: #2e2e33;
+				--muted: #9f9fa9;
+				--text: #e4e4e7;
+				--track: #2e2e33;
+				--edge: #71717b;
+				--accent: #60a5fa;
+				color-scheme: dark;
+			}
+			* {
+				box-sizing: border-box;
+			}
+			html,
+			body {
+				margin: 0;
+				height: 100%;
+				background: var(--bg);
+				color: var(--text);
+				font: 13px/1.4 ui-sans-serif, system-ui, sans-serif;
+			}
+			body {
+				display: grid;
+				grid-template-columns: 330px 1fr;
+			}
+			aside {
+				overflow-y: auto;
+				border-right: 1px solid var(--line);
+				background: var(--panel);
+				padding: 12px 14px 24px;
+			}
+			main {
+				position: relative;
+				overflow: hidden;
+			}
+			canvas {
+				display: block;
+				width: 100%;
+				height: 100%;
+				cursor: grab;
+			}
+			canvas.dragging {
+				cursor: grabbing;
+			}
+			canvas.picking {
+				cursor: crosshair;
+			}
+			h1 {
+				font-size: 15px;
+				margin: 0 0 2px;
+			}
+			h2 {
+				font-size: 11px;
+				text-transform: uppercase;
+				letter-spacing: 0.05em;
+				color: var(--muted);
+				margin: 18px 0 6px;
+			}
+			.muted {
+				color: var(--muted);
+			}
+			label.row {
+				display: flex;
+				align-items: center;
+				gap: 6px;
+				padding: 2px 0;
+			}
+			.swatch {
+				display: inline-block;
+				width: 14px;
+				height: 3px;
+				border-radius: 2px;
+			}
+			ul {
+				list-style: none;
+				margin: 0;
+				padding: 0;
+			}
+			.spot {
+				display: block;
+				width: 100%;
+				text-align: left;
+				background: none;
+				border: 0;
+				border-radius: 4px;
+				color: var(--text);
+				padding: 4px 6px;
+				font: inherit;
+				cursor: pointer;
+			}
+			.spot:hover {
+				background: var(--line);
+			}
+			.spot b {
+				font-variant-numeric: tabular-nums;
+				font-weight: 600;
+				margin-right: 6px;
+			}
+			button.btn,
+			input[type='file']::file-selector-button {
+				background: var(--line);
+				color: var(--text);
+				border: 1px solid #424249;
+				border-radius: 4px;
+				padding: 3px 8px;
+				font: inherit;
+				cursor: pointer;
+			}
+			button.btn[aria-pressed='true'] {
+				background: #1e3a5f;
+				border-color: var(--accent);
+			}
+			.grid {
+				display: grid;
+				grid-template-columns: auto 1fr;
+				gap: 4px 8px;
+				align-items: center;
+			}
+			input[type='number'] {
+				width: 100%;
+				background: var(--bg);
+				color: var(--text);
+				border: 1px solid var(--line);
+				border-radius: 4px;
+				padding: 2px 4px;
+				font: inherit;
+			}
+			#readout:empty {
+				display: none;
+			}
+			#readout {
+				position: absolute;
+				left: 10px;
+				bottom: 10px;
+				background: rgb(22 22 25 / 0.85);
+				border: 1px solid var(--line);
+				border-radius: 4px;
+				padding: 4px 8px;
+				font-variant-numeric: tabular-nums;
+			}
+			#hint {
+				position: absolute;
+				top: 10px;
+				left: 50%;
+				transform: translateX(-50%);
+				background: #1e3a5f;
+				border: 1px solid var(--accent);
+				border-radius: 4px;
+				padding: 6px 10px;
+			}
+			.tools {
+				display: flex;
+				gap: 6px;
+				flex-wrap: wrap;
+				margin-top: 6px;
+			}
+		</style>
+	</head>
+	<body>
+		<aside>
+			<h1 id="title">Track edges</h1>
+			<div id="subtitle" class="muted"></div>
+
+			<h2>Show</h2>
+			<div id="layers"></div>
+
+			<h2>Laps</h2>
+			<ul id="laps"></ul>
+
+			<h2>Places to look at</h2>
+			<ul id="spots"></ul>
+
+			<h2>Background image</h2>
+			<p class="muted" style="margin: 0 0 6px">
+				For reference only: it stays in this browser and is never saved with the track
+				data.
+			</p>
+			<input id="file" type="file" accept="image/*" />
+			<div id="imgtools" hidden>
+				<label class="row">Opacity <input id="opacity" type="range" min="0" max="1" step="0.05" value="0.5" /></label>
+				<div class="tools">
+					<button class="btn" id="align" type="button">Place by 2 points</button>
+					<button class="btn" id="move" type="button" aria-pressed="false">Move image</button>
+					<button class="btn" id="fit" type="button">Fit to track</button>
+				</div>
+				<div class="grid" style="margin-top: 8px">
+					<span class="muted">m / px</span><input id="scale" type="number" step="0.001" />
+					<span class="muted">Rotation °</span><input id="rot" type="number" step="0.1" />
+					<span class="muted">x (m)</span><input id="tx" type="number" step="0.1" />
+					<span class="muted">y (m)</span><input id="ty" type="number" step="0.1" />
+				</div>
+			</div>
+
+			<h2>View</h2>
+			<div class="tools">
+				<button class="btn" id="home" type="button">Whole track</button>
+			</div>
+			<p class="muted">Drag to move, scroll to zoom.</p>
+		</aside>
+		<main>
+			<canvas id="map"></canvas>
+			<div id="readout"></div>
+			<div id="hint" hidden></div>
+		</main>
+
+		<script>
+			'use strict';
+			const LAP_COLORS = ['#f4f4f5', '#3b82f6', '#f97316', '#22c55e', '#a855f7', '#eab308', '#ec4899', '#14b8a6'];
+			const SPOT_COLORS = { beyond: '#f87171', kerb: '#fbbf24', game: '#34d399', gap: '#c084fc' };
+			const canvas = document.getElementById('map');
+			const ctx = canvas.getContext('2d');
+			const readout = document.getElementById('readout');
+			const hint = document.getElementById('hint');
+
+			let data = null;
+			// view: world point at the centre, pixels per metre
+			const view = { x: 0, y: 0, z: 1 };
+			const layers = { track: true, edges: true, laps: true, contacts: true, game: true, spots: true, image: true };
+			const lapShown = new Map();
+			// background image: world = s · R(rot) · (u, −v) + (tx, ty)
+			const img = { el: null, name: '', s: 1, rot: 0, tx: 0, ty: 0, opacity: 0.5 };
+			let moveImage = false;
+			let picking = null; // { step, pairs: [{img, world}] }
+
+			const store = {
+				get(k) {
+					try {
+						return JSON.parse(localStorage.getItem(k) ?? 'null');
+					} catch {
+						return null;
+					}
+				},
+				set(k, v) {
+					try {
+						localStorage.setItem(k, JSON.stringify(v));
+					} catch {
+						/* private window: not remembered */
+					}
+				}
+			};
+
+			// ---------------------------------------------------------- geometry
+			const toScreen = (x, y) => [canvas.clientWidth / 2 + (x - view.x) * view.z, canvas.clientHeight / 2 - (y - view.y) * view.z];
+			const toWorld = (sx, sy) => [view.x + (sx - canvas.clientWidth / 2) / view.z, view.y - (sy - canvas.clientHeight / 2) / view.z];
+			const imgToWorld = (u, v) => {
+				const c = Math.cos(img.rot), s = Math.sin(img.rot);
+				return [img.s * (c * u + s * v) + img.tx, img.s * (s * u - c * v) + img.ty];
+			};
+			const worldToImg = (x, y) => {
+				const c = Math.cos(img.rot), s = Math.sin(img.rot);
+				const dx = (x - img.tx) / img.s, dy = (y - img.ty) / img.s;
+				return [c * dx + s * dy, s * dx - c * dy];
+			};
+
+			function bounds() {
+				let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+				for (const [x, y] of [...data.left, ...data.right]) {
+					minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+					minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+				}
+				return { minX, minY, maxX, maxY };
+			}
+
+			function home() {
+				const b = bounds();
+				view.x = (b.minX + b.maxX) / 2;
+				view.y = (b.minY + b.maxY) / 2;
+				view.z = 0.9 * Math.min(canvas.clientWidth / (b.maxX - b.minX), canvas.clientHeight / (b.maxY - b.minY));
+				draw();
+			}
+
+			/** distance from a point to the nearest edge, with the edge's name */
+			function nearestEdge(x, y) {
+				let best = { d: Infinity, side: '' };
+				for (const [side, line] of [['left', data.left], ['right', data.right]]) {
+					for (let i = 0; i + 1 < line.length; i++) {
+						const [ax, ay] = line[i], [bx, by] = line[i + 1];
+						const ex = bx - ax, ey = by - ay;
+						const t = Math.max(0, Math.min(1, ((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey || 1)));
+						const d = Math.hypot(x - ax - t * ex, y - ay - t * ey);
+						if (d < best.d) best = { d, side };
+					}
+				}
+				return best;
+			}
+
+			// ------------------------------------------------------------- draw
+			function path(line, close) {
+				ctx.beginPath();
+				line.forEach(([x, y], i) => {
+					const [sx, sy] = toScreen(x, y);
+					if (i) ctx.lineTo(sx, sy);
+					else ctx.moveTo(sx, sy);
+				});
+				if (close) ctx.closePath();
+			}
+
+			function draw() {
+				if (!data) return;
+				const dpr = window.devicePixelRatio || 1;
+				const w = canvas.clientWidth, h = canvas.clientHeight;
+				if (canvas.width !== w * dpr || canvas.height !== h * dpr) {
+					canvas.width = w * dpr;
+					canvas.height = h * dpr;
+				}
+				ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+				ctx.fillStyle = '#161619';
+				ctx.fillRect(0, 0, w, h);
+
+				if (layers.image && img.el) {
+					ctx.save();
+					const [ox, oy] = toScreen(img.tx, img.ty);
+					ctx.translate(ox, oy);
+					ctx.rotate(-img.rot);
+					ctx.scale(img.s * view.z, img.s * view.z);
+					ctx.globalAlpha = img.opacity;
+					ctx.drawImage(img.el, 0, 0);
+					ctx.restore();
+				}
+
+				if (layers.track) {
+					ctx.beginPath();
+					for (const line of [data.left, data.right]) {
+						line.forEach(([x, y], i) => {
+							const [sx, sy] = toScreen(x, y);
+							if (i) ctx.lineTo(sx, sy);
+							else ctx.moveTo(sx, sy);
+						});
+						ctx.closePath();
+					}
+					ctx.fillStyle = 'rgba(70, 70, 78, 0.55)';
+					ctx.fill('evenodd');
+				}
+				if (layers.edges) {
+					ctx.lineWidth = 1.5;
+					ctx.strokeStyle = '#a1a1aa';
+					path(data.left, true);
+					ctx.stroke();
+					path(data.right, true);
+					ctx.stroke();
+				}
+				if (layers.laps) {
+					ctx.lineJoin = 'round';
+					for (const [k, lap] of data.laps.entries()) {
+						if (!lapShown.get(k)) continue;
+						ctx.strokeStyle = LAP_COLORS[k % LAP_COLORS.length];
+						ctx.lineWidth = lap.role.includes('edge') ? 1 : 1.5;
+						ctx.setLineDash(lap.role.includes('edge') ? [4, 3] : []);
+						ctx.globalAlpha = 0.85;
+						path(lap.line, false);
+						ctx.stroke();
+					}
+					ctx.setLineDash([]);
+					ctx.globalAlpha = 1;
+				}
+				if (layers.contacts) {
+					for (const c of data.contacts) {
+						if (!lapShown.get(data.laps.findIndex((l) => l.index === c.lap))) continue;
+						const [sx, sy] = toScreen(c.at[0], c.at[1]);
+						ctx.fillStyle = c.kerb ? '#fbbf24' : '#f87171';
+						ctx.fillRect(sx - 1.5, sy - 1.5, 3, 3);
+					}
+				}
+				if (layers.game) {
+					ctx.fillStyle = '#34d399';
+					for (const [x, y] of data.game_edges) {
+						const [sx, sy] = toScreen(x, y);
+						ctx.fillRect(sx - 1, sy - 1, 2, 2);
+					}
+				}
+				if (layers.spots) {
+					data.spots.forEach((s, i) => {
+						const [sx, sy] = toScreen(s.at[0], s.at[1]);
+						ctx.beginPath();
+						ctx.arc(sx, sy, 11, 0, Math.PI * 2);
+						ctx.strokeStyle = SPOT_COLORS[s.kind] ?? '#fff';
+						ctx.lineWidth = 2;
+						ctx.stroke();
+						ctx.fillStyle = SPOT_COLORS[s.kind] ?? '#fff';
+						ctx.font = '600 11px ui-sans-serif, system-ui';
+						ctx.textAlign = 'center';
+						ctx.textBaseline = 'middle';
+						ctx.fillText(String(i + 1), sx, sy);
+					});
+				}
+				if (picking) {
+					for (const p of picking.pairs) {
+						for (const [x, y] of [p.world, p.img && imgToWorld(...p.img)].filter(Boolean)) {
+							const [sx, sy] = toScreen(x, y);
+							ctx.strokeStyle = '#60a5fa';
+							ctx.lineWidth = 2;
+							ctx.beginPath();
+							ctx.moveTo(sx - 8, sy); ctx.lineTo(sx + 8, sy);
+							ctx.moveTo(sx, sy - 8); ctx.lineTo(sx, sy + 8);
+							ctx.stroke();
+						}
+					}
+				}
+				// scale bar
+				const nice = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
+				const m = nice.find((n) => n * view.z > 80) ?? 1000;
+				ctx.fillStyle = '#e4e4e7';
+				ctx.fillRect(w - 20 - m * view.z, h - 20, m * view.z, 2);
+				ctx.font = '11px ui-sans-serif, system-ui';
+				ctx.textAlign = 'right';
+				ctx.fillText(`${m} m`, w - 20, h - 28);
+			}
+
+			// --------------------------------------------------------- sidebar
+			function fmtTime(s) {
+				const m = Math.floor(s / 60);
+				return `${m}:${(s - m * 60).toFixed(3).padStart(6, '0')}`;
+			}
+
+			function buildSidebar() {
+				document.getElementById('title').textContent = data.layout.name;
+				const t = data.track;
+				const src = data.layout.source ?? {};
+				document.getElementById('subtitle').innerHTML = [
+					`Layout <b>${data.layout.id}</b>, driven in ${src.game ?? '?'} (${src.car ?? '?'}, ${src.date ?? '?'})`,
+					`Track width: median ${data.layout.width_median_m} m`,
+					t ? `Shown in ${t.game}: ${t.track_name ?? t.track_key}` + (t.fit ? `, fit ${t.fit.median_m} m median` : '') : 'No recordings: the layout\'s own coordinates'
+				].join('<br>');
+
+				const names = { track: 'Track surface', edges: 'Edges', laps: 'Laps', contacts: 'Wheels onto kerb / off the tarmac', game: "The game's own edge (LMU)", spots: 'Places to look at', image: 'Background image' };
+				const layerBox = document.getElementById('layers');
+				for (const key of Object.keys(layers)) {
+					if (key === 'game' && data.game_edges.length === 0) continue;
+					if (key === 'contacts' && data.contacts.length === 0) continue;
+					const label = document.createElement('label');
+					label.className = 'row';
+					label.innerHTML = `<input type="checkbox" ${layers[key] ? 'checked' : ''}> ${names[key]}`;
+					label.querySelector('input').onchange = (e) => {
+						layers[key] = e.target.checked;
+						draw();
+					};
+					layerBox.append(label);
+				}
+
+				const lapsBox = document.getElementById('laps');
+				const sessions = new Set(data.laps.map((l) => l.session)).size;
+				if (data.laps.length === 0) lapsBox.innerHTML = '<li class="muted">No recordings given.</li>';
+				data.laps.forEach((lap, k) => {
+					lapShown.set(k, lap.role !== 'other');
+					const li = document.createElement('li');
+					const role = lap.role === 'lap' ? '' : ` · ${lap.role}`;
+					li.innerHTML = `<label class="row"><input type="checkbox" ${lapShown.get(k) ? 'checked' : ''}>
+						<span class="swatch" style="background:${LAP_COLORS[k % LAP_COLORS.length]}"></span>
+						<span style="white-space: nowrap">${sessions > 1 ? `S${lap.session} · ` : ''}Lap ${lap.number}</span> <span class="muted">(${lap.index}) ${fmtTime(lap.time_s)} · ${lap.avg_kmh} km/h${role}${lap.flags ? ' · ' + lap.flags : ''}</span></label>`;
+					li.querySelector('input').onchange = (e) => {
+						lapShown.set(k, e.target.checked);
+						draw();
+					};
+					lapsBox.append(li);
+				});
+
+				const spotsBox = document.getElementById('spots');
+				if (data.spots.length === 0) spotsBox.innerHTML = '<li class="muted">Nothing found.</li>';
+				data.spots.forEach((s, i) => {
+					const li = document.createElement('li');
+					const b = document.createElement('button');
+					b.className = 'spot';
+					b.type = 'button';
+					b.innerHTML = `<b style="color:${SPOT_COLORS[s.kind]}">${i + 1}</b>${s.along_m} m · ${s.text}`;
+					b.onclick = () => {
+						view.x = s.at[0];
+						view.y = s.at[1];
+						view.z = Math.max(view.z, 4);
+						draw();
+					};
+					li.append(b);
+					spotsBox.append(li);
+				});
+			}
+
+			// ------------------------------------------------- background image
+			const imgKey = () => `track-edges:${data.layout.id}:${data.track?.track_key ?? 'layout'}:${img.name}`;
+			function syncImageFields() {
+				document.getElementById('scale').value = img.s.toFixed(4);
+				document.getElementById('rot').value = ((img.rot * 180) / Math.PI).toFixed(2);
+				document.getElementById('tx').value = img.tx.toFixed(1);
+				document.getElementById('ty').value = img.ty.toFixed(1);
+				store.set(imgKey(), { s: img.s, rot: img.rot, tx: img.tx, ty: img.ty, opacity: img.opacity });
+			}
+			function fitImage() {
+				const b = bounds();
+				img.rot = 0;
+				img.s = Math.max((b.maxX - b.minX) / img.el.width, (b.maxY - b.minY) / img.el.height);
+				img.tx = (b.minX + b.maxX) / 2 - (img.s * img.el.width) / 2;
+				img.ty = (b.minY + b.maxY) / 2 + (img.s * img.el.height) / 2;
+				syncImageFields();
+				draw();
+			}
+			document.getElementById('file').onchange = (e) => {
+				const file = e.target.files[0];
+				if (!file) return;
+				const el = new Image();
+				el.onload = () => {
+					img.el = el;
+					img.name = file.name;
+					document.getElementById('imgtools').hidden = false;
+					const saved = store.get(imgKey());
+					if (saved) {
+						Object.assign(img, saved);
+						document.getElementById('opacity').value = img.opacity;
+						syncImageFields();
+						draw();
+					} else fitImage();
+				};
+				el.src = URL.createObjectURL(file);
+			};
+			document.getElementById('opacity').oninput = (e) => {
+				img.opacity = Number(e.target.value);
+				syncImageFields();
+				draw();
+			};
+			document.getElementById('fit').onclick = fitImage;
+			for (const [id, apply] of [
+				['scale', (v) => (img.s = v)],
+				['rot', (v) => (img.rot = (v * Math.PI) / 180)],
+				['tx', (v) => (img.tx = v)],
+				['ty', (v) => (img.ty = v)]
+			]) {
+				document.getElementById(id).onchange = (e) => {
+					const v = Number(e.target.value);
+					if (Number.isFinite(v) && (id !== 'scale' || v > 0)) apply(v);
+					syncImageFields();
+					draw();
+				};
+			}
+			const moveBtn = document.getElementById('move');
+			moveBtn.onclick = () => {
+				moveImage = !moveImage;
+				moveBtn.setAttribute('aria-pressed', String(moveImage));
+			};
+
+			const STEPS = [
+				'Click a recognisable point on the image (1 of 2)',
+				'Click the same point on the track (1 of 2)',
+				'Click a second point on the image, far from the first (2 of 2)',
+				'Click the same point on the track (2 of 2)'
+			];
+			document.getElementById('align').onclick = () => {
+				picking = { step: 0, pairs: [] };
+				canvas.classList.add('picking');
+				hint.textContent = STEPS[0] + ' · Esc to cancel';
+				hint.hidden = false;
+			};
+			function stopPicking() {
+				picking = null;
+				canvas.classList.remove('picking');
+				hint.hidden = true;
+				draw();
+			}
+			window.addEventListener('keydown', (e) => {
+				if (e.key === 'Escape' && picking) stopPicking();
+			});
+			function pick(wx, wy) {
+				const step = picking.step;
+				if (step % 2 === 0) picking.pairs.push({ img: worldToImg(wx, wy), world: null });
+				else picking.pairs[picking.pairs.length - 1].world = [wx, wy];
+				picking.step++;
+				if (picking.step < 4) {
+					hint.textContent = STEPS[picking.step] + ' · Esc to cancel';
+					draw();
+					return;
+				}
+				// image (u, −v) → world: scale, rotation and shift from two pairs
+				const [p, q] = picking.pairs;
+				const a1 = [p.img[0], -p.img[1]], a2 = [q.img[0], -q.img[1]];
+				const da = [a2[0] - a1[0], a2[1] - a1[1]];
+				const db = [q.world[0] - p.world[0], q.world[1] - p.world[1]];
+				const la = Math.hypot(...da), lb = Math.hypot(...db);
+				if (la > 0 && lb > 0) {
+					img.s = lb / la;
+					img.rot = Math.atan2(db[1], db[0]) - Math.atan2(da[1], da[0]);
+					const c = Math.cos(img.rot), s = Math.sin(img.rot);
+					img.tx = p.world[0] - img.s * (c * a1[0] - s * a1[1]);
+					img.ty = p.world[1] - img.s * (s * a1[0] + c * a1[1]);
+					syncImageFields();
+				}
+				stopPicking();
+			}
+
+			// -------------------------------------------------------- pointer
+			let drag = null;
+			canvas.addEventListener('pointerdown', (e) => {
+				if (picking) {
+					pick(...toWorld(e.offsetX, e.offsetY));
+					return;
+				}
+				drag = { x: e.offsetX, y: e.offsetY, image: moveImage && img.el };
+				canvas.setPointerCapture(e.pointerId);
+				canvas.classList.add('dragging');
+			});
+			canvas.addEventListener('pointermove', (e) => {
+				const [wx, wy] = toWorld(e.offsetX, e.offsetY);
+				if (data) {
+					const n = nearestEdge(wx, wy);
+					readout.textContent = `x ${wx.toFixed(1)} m · y ${wy.toFixed(1)} m · ${n.d.toFixed(2)} m from the ${n.side} edge`;
+				}
+				if (!drag) return;
+				const dx = (e.offsetX - drag.x) / view.z, dy = (e.offsetY - drag.y) / view.z;
+				drag.x = e.offsetX;
+				drag.y = e.offsetY;
+				if (drag.image) {
+					img.tx += dx;
+					img.ty -= dy;
+				} else {
+					view.x -= dx;
+					view.y += dy;
+				}
+				draw();
+			});
+			canvas.addEventListener('pointerup', () => {
+				if (drag?.image) syncImageFields();
+				drag = null;
+				canvas.classList.remove('dragging');
+			});
+			canvas.addEventListener(
+				'wheel',
+				(e) => {
+					e.preventDefault();
+					const [wx, wy] = toWorld(e.offsetX, e.offsetY);
+					view.z = Math.min(200, Math.max(0.02, view.z * Math.exp(-e.deltaY * 0.0015)));
+					// keep the point under the pointer in place
+					const [nx, ny] = toWorld(e.offsetX, e.offsetY);
+					view.x += wx - nx;
+					view.y += wy - ny;
+					draw();
+				},
+				{ passive: false }
+			);
+			window.addEventListener('resize', draw);
+			document.getElementById('home').onclick = home;
+
+			fetch('data.json')
+				.then((r) => r.json())
+				.then((d) => {
+					data = d;
+					buildSidebar();
+					home();
+				})
+				.catch((e) => {
+					document.getElementById('title').textContent = 'Could not load the data: ' + e;
+				});
+		</script>
+	</body>
+</html>

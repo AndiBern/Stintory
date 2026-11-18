@@ -187,6 +187,53 @@ wasn't driven matched the edge driven in F1 within 0.07–0.10 m (median,
 max 0.5 m). The other way round, F1's edges aligned into LMU with one LMU
 lap were 0.11 m from LMU's own edge points (median, 90 % within 0.28 m).
 
+## 6. Look at a layout
+
+`view` starts a page on this computer (http://127.0.0.1:8642/, `--port` to
+change it) with a layout and, optionally, recordings of the same track:
+
+```sh
+cargo run --release -p sy-track-edges -- view telemetry_examples/F125/f1_25-….syraw \
+  --layout silverstone-gp --half-width 0.95
+```
+
+Without recordings it shows the layout in its own coordinates. With
+recordings, the layout is moved into their game's coordinates with that
+game's entry in `games.json` (so `align` must have run for it), and the page
+shows:
+
+- the track surface and the edges
+- the laps: edge laps dashed, out-laps and incomplete laps hidden at first.
+  Lap numbers start again in a new session, so with several sessions each
+  lap is shown with its session (`S1 · Lap 3`)
+- where a wheel went from the tarmac onto a kerb (yellow) or off the track
+  (red), from the games' surface data. `--half-width` is the half width of
+  the car in the recordings (default 1 m) and puts the dots at the wheels
+- the game's own edge points (LMU)
+- places to look at, also printed when the page starts:
+  - **laps beyond the edge**: at least half of the laps (and at least 2)
+    have the car's centre more than 0.5 m beyond an edge at the same place.
+    "With wheels on a kerb there" means the drivers used a kerb: usually the
+    edge is right
+  - **kerb inside the edge**: a kerb touched more than 1 m inside the track
+    in at least 2 laps: the edge may be too far out
+  - **the game's edge away** (LMU): the game's edge points within 15 m are
+    more than 0.5 m from the layout (median) in at least half of the laps
+  - **gaps** in an edge: more than three times the point spacing
+
+Drag to move, scroll to zoom; a place in the list zooms to it. The bottom
+left shows the pointer's coordinates and its distance from the nearest
+edge.
+
+**Background image**: an image file can be shown under the track for
+reference (opacity adjustable). *Place by 2 points*: click a point on the
+image, then the same point on the track, then a second pair far from the
+first; the tool works out the scale, rotation and position. *Move image*
+drags it; the four fields set the values directly. The image stays in the
+browser and is never uploaded or saved; its placement is remembered in the
+browser per layout, game track and file name. The track data must still
+come from the recordings: the image is for checking, not for tracing.
+
 ## Data format
 
 ### `layouts/<id>.json`
