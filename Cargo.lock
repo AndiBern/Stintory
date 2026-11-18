@@ -5715,6 +5715,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sy-track-edges"
+version = "0.6.0"
+dependencies = [
+ "serde_json",
+ "sy-capture",
+ "sy-model",
+ "sy-source-lmu",
+]
+
+[[package]]
 name = "syn"
 version = "1.0.109"
 source = "registry+https://github.com/rust-lang/crates.io-index"
