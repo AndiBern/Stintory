@@ -282,7 +282,7 @@ fn collect(
                         g.max,
                         // on a kerb: the drivers, not the edge
                         if kerbs.iter().any(|&k| dist(k, g.at) < 15.0) {
-                            ", with wheels on a kerb there"
+                            ", with wheels on a curb there"
                         } else {
                             ""
                         }
@@ -297,7 +297,7 @@ fn collect(
                     at: g.at,
                     along_m: along(g.i),
                     text: format!(
-                        "kerb up to {:.1} m inside the edge in {} laps",
+                        "curb up to {:.1} m inside the edge in {} laps",
                         g.max,
                         g.laps.len()
                     ),
@@ -368,6 +368,55 @@ fn collect(
     }
 
     spots.sort_by(|a, b| a.along_m.total_cmp(&b.along_m));
+
+    // the turns in this game's coordinates, numbered from its start line
+    // (a full lap's first point; without recordings the layout's)
+    let start = r
+        .zip(track)
+        .and_then(|(r, (k, _))| {
+            r.laps
+                .iter()
+                .find(|l| !l.flags.out_lap && r.sessions[l.session].track_key == k)
+                .and_then(|l| l.pos.first().copied())
+        })
+        .unwrap_or(left[0]);
+    let start_i = li.nearest(start, 80.0).map_or(0, |m| m.seg);
+    let point = |v: &Value| -> Option<P> { Some(to_game.apply([v[0].as_f64()?, v[1].as_f64()?])) };
+    let mut turns: Vec<(usize, Value)> = layout
+        .turns
+        .iter()
+        .filter_map(|t| {
+            let apex = point(&t["apex"])?;
+            let sector = point(&t["sector_start"])?;
+            let at = li.nearest(apex, 80.0)?.seg;
+            // the sector start as a line across the track
+            let a = li.nearest(sector, 80.0)?.point;
+            let b = ri.nearest(sector, 80.0)?.point;
+            Some((
+                (at + left.len() - start_i) % left.len(),
+                json!({
+                    "id": t["id"],
+                    "name": t["name"],
+                    "direction": t["direction"],
+                    "min_radius_m": t["min_radius_m"],
+                    "apex": round2(apex),
+                    "start": point(&t["start"]).map(round2),
+                    "end": point(&t["end"]).map(round2),
+                    "sector_line": [round2(a), round2(b)],
+                }),
+            ))
+        })
+        .collect();
+    turns.sort_by_key(|t| t.0);
+    let turns: Vec<Value> = turns
+        .into_iter()
+        .enumerate()
+        .map(|(k, (_, mut t))| {
+            t["number"] = json!(k + 1);
+            t
+        })
+        .collect();
+
     let width: Vec<f64> = left
         .iter()
         .filter_map(|&p| ri.nearest(p, 60.0).map(|n| n.dist))
@@ -393,6 +442,7 @@ fn collect(
         "laps": laps_json,
         "contacts": contacts_json,
         "game_edges": game_edges_json,
+        "turns": turns,
         "spots": spots.iter().map(|s| json!({
             "kind": s.kind,
             "at": round2(s.at),

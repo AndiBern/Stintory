@@ -1,8 +1,8 @@
 # Track edges
 
 `track-edges` builds the edge lines of a track (the white lines) from two
-laps you drive yourself: one with the left tyres on the left line, one with
-the right tyres on the right line. The results go into the track data
+laps you drive yourself: one with the left tires on the left line, one with
+the right tires on the right line. The results go into the track data
 folder [`assets/tracks/`](../../assets/tracks/):
 
 - `layouts/<id>.json`: one real layout's two edge lines, in the coordinates
@@ -31,14 +31,14 @@ lap to find its rotation and shift (section 5).
    flashbacks or rewinds on the edge laps.
 3. Drive:
    - the out-lap as usual,
-   - **left lap**: the outer edge of the left tyres on the left white line,
+   - **left lap**: the outer edge of the left tires on the left white line,
    - a normal lap (you can't switch sides at the start line),
-   - **right lap**: the outer edge of the right tyres on the right white
+   - **right lap**: the outer edge of the right tires on the right white
      line.
 4. Drive slowly and steadily (40–80 km/h), also through the corners. The
    car shouldn't slide: the tool assumes it points where it goes.
-5. Use a camera where you can see the tyres and the line (chase cam). Stay on
-   the white line where kerbs are outside it. Where there is no line (pit
+5. Use a camera where you can see the tires and the line (chase cam). Stay on
+   the white line where curbs are outside it. Where there is no line (pit
    entry and exit), follow the edge of the asphalt.
 6. If you drift off the line, steer back and keep going. Note roughly
    where.
@@ -84,11 +84,11 @@ track to `assets/tracks/games.json` with no rotation and no shift.
 | `--layout` | the layout's id: lower-case letters, digits and dashes. One id per real layout (e.g. `silverstone-gp`, `silverstone-national`) |
 | `--name` | the layout's name (default: the game's track name) |
 | `--left`, `--right` | the edge laps (first column of `laps`) |
-| `--half-width` | metres from the car's centre to the outer edge of its tyres |
+| `--half-width` | meters from the car's center to the outer edge of its tires |
 | `--replace` | drive an existing layout again (see below) |
 | `--data` | the track data folder (default `assets/tracks`) |
 | `--svg` | a check plot: open it in a browser and zoom in |
-| `--spacing` | metres between the points of the edge lines (default 1) |
+| `--spacing` | meters between the points of the edge lines (default 1) |
 
 If the tool says the left lap runs to the right of the right lap, the two lap
 numbers are swapped.
@@ -102,11 +102,11 @@ for that layout is removed from `games.json` (the tool lists them) and needs
 
 | Car | Half width | Source |
 |---|---|---|
-| BMW M4 LMGT3 (LMU) | 1.0 m | measured: LMU put its edge 1.00 m from the car's centre with the tyres on the line |
-| F1 car, 2025 (F1 25) | 1.0 m | 2.0 m maximum width by the regulations, at the tyres |
+| BMW M4 LMGT3 (LMU) | 1.0 m | measured: LMU put its edge 1.00 m from the car's center with the tires on the line |
+| F1 car, 2025 (F1 25) | 1.0 m | 2.0 m maximum width by the regulations, at the tires |
 | F1 car, 2026 (F1 25 Season Pack) | 0.95 m | 1.9 m maximum width by the 2026 regulations |
 
-For another car, use half its width across the outer edges of the tyres.
+For another car, use half its width across the outer edges of the tires.
 
 ## 4. Check the result
 
@@ -117,28 +117,28 @@ Le Mans Ultimate · Silverstone Grand Prix Circuit - WEC (5.87 km) · BMW M4 LMG
 edges: left 5932 m, right 5839 m (5933 + 5840 points, 1 m apart)
 open ends at the line: left 1.0 m, right 1.0 m (…)
 track width: median 14.77 m, 10–90 % 12.17 … 15.19 m
-game: left lap, car centre to the game's edge: median 1.00 m, 10–90 % 0.90 … 1.12 m (…)
-game: right lap, car centre to the game's edge: median 1.00 m, 10–90 % 0.88 … 1.11 m (…)
+game: left lap, car center to the game's edge: median 1.00 m, 10–90 % 0.90 … 1.12 m (…)
+game: right lap, car center to the game's edge: median 1.00 m, 10–90 % 0.88 … 1.11 m (…)
 game: its edge points (all laps) to the edges: median 0.05 m, 10–90 % 0.01 … 0.18 m, 1 % over 0.5 m (12736 points)
-other laps: outer tyre more than 0.3 m beyond a line in 13.0 % of samples, more than 2 m in 1.8 % (…)
+other laps: outer tire more than 0.3 m beyond a line in 13.0 % of samples, more than 2 m in 1.8 % (…)
 ```
 
-- **open ends**: about the point spacing. More than a few metres means a
+- **open ends**: about the point spacing. More than a few meters means a
   lap stopped short of the line, and that piece of edge is missing.
 - **track width**: should fit the circuit (racing circuits are mostly
   10–20 m wide). Much too narrow can mean a wrong half width.
 - **game** lines (LMU only): LMU reports its own edge, which is the white
-  line. On the edge laps, the distance from the car's centre to the game's
+  line. On the edge laps, the distance from the car's center to the game's
   edge should be the half width, with a narrow spread (±0.1–0.15 m means
-  the tyres stayed on the line). The game's edge points from all laps should
+  the tires stayed on the line). The game's edge points from all laps should
   lie within about 0.1 m of the driven edges.
 - **other laps**: every other lap of the same track in the input, where the
-  outer tyre went beyond a line. That happens on kerbs and off-track
+  outer tire went beyond a line. That happens on curbs and off-track
   moments; around 10–15 % of samples beyond 0.3 m is normal for fast laps.
   High values on every lap point to a wrong half width.
 - **plot**: the left edge in red, the right edge in blue, the other laps in
-  grey and the game's edge points (LMU) in green. Zoom into the corners: the
-  grey laps should touch the lines at the apexes and the exits.
+  gray and the game's edge points (LMU) in green. Zoom into the corners: the
+  gray laps should touch the lines at the apexes and the exits.
 
 ## 5. Add another game's version of a layout
 
@@ -147,7 +147,7 @@ When another game has the same layout, one edge lap in that game is enough.
 drove, and writes them to `games.json` for that game's track. Start lines
 may be in different places in the two games; that doesn't matter.
 
-1. Drive a full lap with the tyres on one of the lines (left or right),
+1. Drive a full lap with the tires on one of the lines (left or right),
    as in section 1. A lap on the other line as well makes the check
    stronger, but isn't needed.
 2. Find its lap number with `laps`.
@@ -168,14 +168,14 @@ layout: silverstone-gp · Silverstone Grand Prix Circuit (driven in lmu)
 fit: layout turned by 0.790° and moved by -44.4 / -14.8 m
 fit: driven left line to the layout: median 0.10 m, 10–90 % 0.02 … 0.23 m, max 0.43 m; largest: 0.43 m at 5568 m, 0.39 m at 132 m, 0.36 m at 899 m
 track width: median 14.77 m, 10–90 % 12.18 … 15.18 m
-other laps: outer tyre more than 0.3 m beyond a line in 6.4 % of samples, more than 2 m in 0.6 % (…)
+other laps: outer tire more than 0.3 m beyond a line in 6.4 % of samples, more than 2 m in 0.6 % (…)
 ```
 
 - **fit**: how far the driven line is from the layout after the alignment,
-  and the three places (metres after this game's line) where it's
+  and the three places (meters after this game's line) where it's
   furthest. Around 0.1 m median is as good as driving gets. If the median is
   over 0.3 m or 90 % over 0.6 m, the tool prints a warning: the layouts may
-  differ, or the tyres weren't on the line. Check those places in the plot.
+  differ, or the tires weren't on the line. Check those places in the plot.
   A layout that really differs gets its own id and is built with `build`.
 - The remaining lines are those of `build`, with the layout moved into this
   game's coordinates. "Other laps" counts every lap except the given edge
@@ -206,16 +206,16 @@ shows:
 - the laps: edge laps dashed, out-laps and incomplete laps hidden at first.
   Lap numbers start again in a new session, so with several sessions each
   lap is shown with its session (`S1 · Lap 3`)
-- where a wheel went from the tarmac onto a kerb (yellow) or off the track
+- where a wheel went from the tarmac onto a curb (yellow) or off the track
   (red), from the games' surface data. `--half-width` is the half width of
   the car in the recordings (default 1 m) and puts the dots at the wheels
 - the game's own edge points (LMU)
 - places to look at, also printed when the page starts:
   - **laps beyond the edge**: at least half of the laps (and at least 2)
-    have the car's centre more than 0.5 m beyond an edge at the same place.
-    "With wheels on a kerb there" means the drivers used a kerb: usually the
+    have the car's center more than 0.5 m beyond an edge at the same place.
+    "With wheels on a curb there" means the drivers used a curb: usually the
     edge is right
-  - **kerb inside the edge**: a kerb touched more than 1 m inside the track
+  - **curb inside the edge**: a curb touched more than 1 m inside the track
     in at least 2 laps: the edge may be too far out
   - **the game's edge away** (LMU): the game's edge points within 15 m are
     more than 0.5 m from the layout (median) in at least half of the laps
@@ -234,6 +234,53 @@ browser and is never uploaded or saved; its placement is remembered in the
 browser per layout, game track and file name. The track data must still
 come from the recordings: the image is for checking, not for tracing.
 
+## 7. Turns
+
+`turns` finds a layout's turns and the sector of each turn, and writes them
+into the layout file:
+
+```sh
+cargo run --release -p sy-track-edges -- turns \
+  telemetry_examples/LMU/lmu-….syraw telemetry_examples/F125/f1_25-….syraw \
+  --layout silverstone-gp
+```
+
+```text
+17 turns from 9 hot laps:
+     along  id               name                  dir    radius  sector starts
+     284 m  turn-01                                right    52 m  115 m before the apex (8 of 9 laps braked or lifted)
+     472 m  turn-02                                left    125 m  35 m before the apex (1 of 9 laps braked or lifted)
+     …
+    2454 m  turn-07                                right   142 m  173 m before the apex (no lap braked or lifted: flat out)
+```
+
+- **The turns** come from the layout's geometry: the curvature of the center
+  line between the edges, with the thresholds of the app's corner analysis
+  (a radius below 250 m somewhere, extending while below 500 m, at least
+  15 m long; bends in the same direction less than 30 m apart are one
+  turn). The geometry is the same for every car, so a kink taken flat out
+  is a turn too.
+- **A turn's sector** starts 10 m before the earliest braking or lift for
+  it, and not before the apex of the turn before; it ends where the next
+  sector starts, so the sectors cover the whole lap. Braking and lifting are
+  measured as in the app's corner analysis, on the hot laps of the
+  recordings: full laps within 90 % of the fastest lap's average speed. Per
+  recording (one car), the 75th percentile of its laps counts, so one stray
+  lap doesn't decide; over the recordings, the earliest. Give recordings of
+  the slowest cars that will be compared, so the sectors start before their
+  braking too. Recordings of every game mapped to the layout can be given
+  together.
+- **Ids and names**: a new turn gets the id `turn-NN` (its order from the
+  layout's start line) and an empty name. Enter the official names in the
+  layout file, and change the id to something lasting if you like (e.g.
+  `copse`): ids must stay the same once in use. Running `turns` again keeps
+  the id and name of every turn found again (apex within 30 m) and lists the
+  turns not found anymore.
+- **Turn numbers** (T1, T2, …) aren't stored: they count from a lap's start
+  line, which differs between games, and are worked out when a lap is
+  shown. `view` shows the turns numbered from its recordings' start line,
+  with the sector starts as dashed lines across the track.
+
 ## Data format
 
 ### `layouts/<id>.json`
@@ -243,10 +290,10 @@ come from the recordings: the image is for checking, not for tracing.
   "format": 1,
   "id": "silverstone-gp",
   "name": "Silverstone Grand Prix Circuit",
-  "plane": "pos_x/pos_y of the source game, metres",
+  "plane": "pos_x/pos_y of the source game, meters",
   "spacing_m": 1.0,
   "source": {
-    "method": "driven, tyres on the white line",
+    "method": "driven, tires on the white line",
     "game": "lmu",
     "track_key": "lmu:silverstone_grand_prix_circuit_wec:5869",
     "track_name": "Silverstone Grand Prix Circuit - WEC (5.87 km)",
@@ -257,6 +304,19 @@ come from the recordings: the image is for checking, not for tracing.
     "left_lap": { "session": 0, "lap": 1 },
     "right_lap": { "session": 0, "lap": 3 }
   },
+  "turns": [
+    {
+      "id": "turn-01",
+      "name": "",
+      "direction": "right",
+      "start": [x, y],
+      "apex": [x, y],
+      "end": [x, y],
+      "sector_start": [x, y],
+      "min_radius_m": 52.0
+    },
+    …
+  ],
   "left": [
     [-342.01, -215.03],
     …
@@ -267,8 +327,16 @@ come from the recordings: the image is for checking, not for tracing.
 
 `left` and `right` are seen in the direction of travel. They start at the
 source game's start/finish line and run in the direction of travel. The
-points are in centimetre steps, one per line. `date` is the day the session
+points are in centimeter steps, one per line. `date` is the day the session
 started (UTC).
+
+`turns` are in the order of the layout from its start line. Their positions
+are points on the center line, in the layout's coordinates like the edges:
+where the turn starts and ends, its apex (the tightest point) and where its
+sector starts (the sector ends at the next turn's `sector_start`).
+`min_radius_m` is the radius at the apex. `build --replace` removes the
+turns, because the new edges may be in another game's coordinates: run
+`turns` again.
 
 ### `games.json`
 
@@ -288,7 +356,7 @@ One entry per game track key, sorted:
     "rotation_deg": 0.0,
     "shift_m": [0.0, 0.0],
     "fit": null,
-    "source": { "method": "driven, tyres on the white line", "game": "lmu", … }
+    "source": { "method": "driven, tires on the white line", "game": "lmu", … }
   }
 }
 ```
@@ -318,7 +386,7 @@ in). `source` has the same fields as in a layout; a lap that wasn't used is
    taken over ±1.5 m, and every point is moved sideways by the half width:
    to the left on the left lap, to the right on the right lap.
 3. The moved lines are resampled at `--spacing`.
-4. `align` (no scaling, no mirroring): it puts the centres of the driven
+4. `align` (no scaling, no mirroring): it puts the centers of the driven
    and layout lines on top of each other and tries every whole degree of
    rotation. Then it repeatedly pairs each driven point (every 2 m) with
    the nearest point of the layout's line on the same side, drops the worst
@@ -342,5 +410,11 @@ in). `source` has the same fields as in a layout; a lap that wasn't used is
 - `align` has been checked at Silverstone only (LMU and F1 25). A game
   whose version of a track isn't laser-scanned may differ in shape. The fit
   line and its warning show that.
+- `turns` merges bends in the same direction less than 30 m apart, as the
+  app's corner analysis does; where the official turn list counts them as
+  two, the layout file has to be changed by hand. Turns can't be added,
+  split or moved in a tool yet.
+- The app doesn't use the turns yet: its corner analysis still finds the
+  corners on the reference lap.
 - `align` only matches layouts driven in the same direction. A reversed
   layout stops with "runs the other way round".

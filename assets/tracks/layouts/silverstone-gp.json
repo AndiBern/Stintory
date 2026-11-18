@@ -24,6 +24,382 @@
     "track_name": "Silverstone Grand Prix Circuit - WEC (5.87 km)"
   },
   "spacing_m": 1.0,
+  "turns": [
+    {
+      "apex": [
+        -165.44,
+        6.55
+      ],
+      "direction": "right",
+      "end": [
+        -79.15,
+        18.34
+      ],
+      "id": "turn-01",
+      "min_radius_m": 52.0,
+      "name": "",
+      "sector_start": [
+        -235.82,
+        -84.11
+      ],
+      "start": [
+        -180.93,
+        -10.28
+      ]
+    },
+    {
+      "apex": [
+        19.05,
+        5.95
+      ],
+      "direction": "left",
+      "end": [
+        116.58,
+        41.23
+      ],
+      "id": "turn-02",
+      "min_radius_m": 125.0,
+      "name": "",
+      "sector_start": [
+        -15.73,
+        9.76
+      ],
+      "start": [
+        1.13,
+        7.55
+      ]
+    },
+    {
+      "apex": [
+        284.07,
+        156.16
+      ],
+      "direction": "right",
+      "end": [
+        299.58,
+        130.22
+      ],
+      "id": "turn-03",
+      "min_radius_m": 23.0,
+      "name": "",
+      "sector_start": [
+        169.18,
+        84.31
+      ],
+      "start": [
+        242.64,
+        144.55
+      ]
+    },
+    {
+      "apex": [
+        354.37,
+        34.28
+      ],
+      "direction": "left",
+      "end": [
+        384.64,
+        236.43
+      ],
+      "id": "turn-04",
+      "min_radius_m": 21.0,
+      "name": "",
+      "sector_start": [
+        309.13,
+        100.72
+      ],
+      "start": [
+        321.48,
+        62.68
+      ]
+    },
+    {
+      "apex": [
+        -184.94,
+        646.99
+      ],
+      "direction": "left",
+      "end": [
+        -192.83,
+        618.57
+      ],
+      "id": "turn-05",
+      "min_radius_m": 37.0,
+      "name": "",
+      "sector_start": [
+        3.78,
+        574.1
+      ],
+      "start": [
+        -78.02,
+        644.62
+      ]
+    },
+    {
+      "apex": [
+        -304.49,
+        568.07
+      ],
+      "direction": "right",
+      "end": [
+        -295.57,
+        598.45
+      ],
+      "id": "turn-06",
+      "min_radius_m": 51.0,
+      "name": "",
+      "sector_start": [
+        -194.89,
+        594.66
+      ],
+      "start": [
+        -196.77,
+        572.74
+      ]
+    },
+    {
+      "apex": [
+        -132.51,
+        815.4
+      ],
+      "direction": "right",
+      "end": [
+        -75.94,
+        831.39
+      ],
+      "id": "turn-07",
+      "min_radius_m": 142.0,
+      "name": "",
+      "sector_start": [
+        -250.71,
+        693.38
+      ],
+      "start": [
+        -246.37,
+        702.39
+      ]
+    },
+    {
+      "apex": [
+        339.86,
+        872.35
+      ],
+      "direction": "right",
+      "end": [
+        421.37,
+        799.2
+      ],
+      "id": "turn-08",
+      "min_radius_m": 81.0,
+      "name": "",
+      "sector_start": [
+        228.27,
+        864.19
+      ],
+      "start": [
+        316.91,
+        872.23
+      ]
+    },
+    {
+      "apex": [
+        487.34,
+        368.32
+      ],
+      "direction": "left",
+      "end": [
+        516.07,
+        302.78
+      ],
+      "id": "turn-09",
+      "min_radius_m": 117.0,
+      "name": "",
+      "sector_start": [
+        483.61,
+        413.13
+      ],
+      "start": [
+        485.11,
+        388.18
+      ]
+    },
+    {
+      "apex": [
+        530.45,
+        278.85
+      ],
+      "direction": "right",
+      "end": [
+        527.85,
+        227.24
+      ],
+      "id": "turn-10",
+      "min_radius_m": 58.0,
+      "name": "",
+      "sector_start": [
+        490.81,
+        354.76
+      ],
+      "start": [
+        520.56,
+        296.16
+      ]
+    },
+    {
+      "apex": [
+        501.15,
+        91.38
+      ],
+      "direction": "left",
+      "end": [
+        521.26,
+        57.12
+      ],
+      "id": "turn-11",
+      "min_radius_m": 80.0,
+      "name": "",
+      "sector_start": [
+        517.38,
+        198.06
+      ],
+      "start": [
+        507.66,
+        170.74
+      ]
+    },
+    {
+      "apex": [
+        546.88,
+        22.67
+      ],
+      "direction": "right",
+      "end": [
+        510.76,
+        -78.19
+      ],
+      "id": "turn-12",
+      "min_radius_m": 67.0,
+      "name": "",
+      "sector_start": [
+        513.86,
+        66.56
+      ],
+      "start": [
+        533.22,
+        42.35
+      ]
+    },
+    {
+      "apex": [
+        429.03,
+        -136.58
+      ],
+      "direction": "left",
+      "end": [
+        415.08,
+        -158.47
+      ],
+      "id": "turn-13",
+      "min_radius_m": 107.0,
+      "name": "",
+      "sector_start": [
+        474.96,
+        -100.14
+      ],
+      "start": [
+        466.4,
+        -105.32
+      ]
+    },
+    {
+      "apex": [
+        -66.1,
+        -832.32
+      ],
+      "direction": "right",
+      "end": [
+        -100.55,
+        -789.2
+      ],
+      "id": "turn-14",
+      "min_radius_m": 82.0,
+      "name": "",
+      "sector_start": [
+        120.6,
+        -715.25
+      ],
+      "start": [
+        62.76,
+        -801.67
+      ]
+    },
+    {
+      "apex": [
+        -179.82,
+        -662.47
+      ],
+      "direction": "left",
+      "end": [
+        -186.58,
+        -655.1
+      ],
+      "id": "turn-15",
+      "min_radius_m": 221.0,
+      "name": "",
+      "sector_start": [
+        -100.15,
+        -790.12
+      ],
+      "start": [
+        -104.12,
+        -780.94
+      ]
+    },
+    {
+      "apex": [
+        -320.2,
+        -514.24
+      ],
+      "direction": "left",
+      "end": [
+        -347.68,
+        -529.66
+      ],
+      "id": "turn-16",
+      "min_radius_m": 19.0,
+      "name": "",
+      "sector_start": [
+        -232.27,
+        -607.48
+      ],
+      "start": [
+        -302.73,
+        -528.31
+      ]
+    },
+    {
+      "apex": [
+        -385.27,
+        -550.65
+      ],
+      "direction": "right",
+      "end": [
+        -460.11,
+        -385.99
+      ],
+      "id": "turn-17",
+      "min_radius_m": 30.0,
+      "name": "",
+      "sector_start": [
+        -344.23,
+        -526.05
+      ],
+      "start": [
+        -351.17,
+        -533.25
+      ]
+    }
+  ],
   "left": [
     [-342.01, -215.03],
     [-341.41, -214.23],

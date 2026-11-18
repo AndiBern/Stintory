@@ -11,6 +11,7 @@ mod data;
 mod geom;
 mod lmu;
 mod svg;
+mod turns;
 mod view;
 
 use std::collections::HashMap;
@@ -33,6 +34,7 @@ usage:
                     [--name <text>] [--replace] [--data <dir>] [--svg <check.svg>] [--spacing <m>]
   track-edges align <file.syraw>... --layout <id> [--left <lap>] [--right <lap>] --half-width <m>
                     [--data <dir>] [--svg <check.svg>]
+  track-edges turns <file.syraw>... --layout <id> [--data <dir>]
   track-edges view  [<file.syraw>...] --layout <id> [--half-width <m>] [--data <dir>] [--port <n>]
 
 <lap> is the number in the first column of `track-edges laps`.
@@ -50,6 +52,7 @@ fn main() -> ExitCode {
         Some("build") => build(&args[1..]),
         Some("align") => align_cmd(&args[1..]),
         Some("view") => view::view(&args[1..]),
+        Some("turns") => turns::turns(&args[1..]),
         _ => Err(USAGE.to_string()),
     };
     match result {
@@ -78,6 +81,9 @@ struct LapInfo {
     /// Positions in the map plane, with the speed (m/s) at each
     pos: Vec<P>,
     speed: Vec<f64>,
+    /// Brake and throttle (0–1) at each position, NaN without data
+    brake: Vec<f64>,
+    throttle: Vec<f64>,
     /// Surface under each wheel (FL, FR, RL, RR) at each position: true =
     /// off the tarmac (kerb, grass, gravel …); None if the game has no
     /// such channel
@@ -214,14 +220,19 @@ fn load(files: Vec<PathBuf>) -> Result<Recording, String> {
                 let (tarmac, kerb_value) = game
                     .and_then(surface_channels)
                     .map_or((&[][..], -1), |(_, t, k)| (t, k));
+                let (brake_ch, throttle_ch) = (ch(names::BRAKE), ch(names::THROTTLE));
                 let mut pos = Vec::new();
                 let mut speed = Vec::new();
+                let mut brake = Vec::new();
+                let mut throttle = Vec::new();
                 let mut off: [Vec<bool>; 4] = Default::default();
                 let mut kerb: [Vec<bool>; 4] = Default::default();
                 for i in 0..x.len().min(y.len()) {
                     if x[i].is_finite() && y[i].is_finite() {
                         pos.push([x[i], y[i]]);
                         speed.push(v.get(i).copied().unwrap_or(f64::NAN));
+                        brake.push(brake_ch.get(i).copied().unwrap_or(f64::NAN));
+                        throttle.push(throttle_ch.get(i).copied().unwrap_or(f64::NAN));
                         if let Some(w) = &surface {
                             for k in 0..4 {
                                 let s = w[k].get(i).copied().unwrap_or(f64::NAN);
@@ -244,6 +255,8 @@ fn load(files: Vec<PathBuf>) -> Result<Recording, String> {
                     time_s,
                     pos,
                     speed,
+                    brake,
+                    throttle,
                     off_tarmac: surface.is_some().then_some(off),
                     kerb: surface.is_some().then_some(kerb),
                 });
@@ -606,6 +619,10 @@ fn build(args: &[String]) -> Result<(), String> {
         Some(rl),
     );
     let name: String = arg(args, "--name")?.unwrap_or_else(|| session.track_name.clone());
+    // new lines, maybe in another game's coordinates: the turns are made again
+    if replace && data::read_layout(&dir, &id).is_ok_and(|old| !old.turns.is_empty()) {
+        println!("the turns of {id} were removed; run `turns` for it again");
+    }
     let layout = data::Layout {
         id: id.clone(),
         name,
@@ -613,6 +630,7 @@ fn build(args: &[String]) -> Result<(), String> {
         source: source.clone(),
         left: left.clone(),
         right: right.clone(),
+        turns: Vec::new(),
     };
     println!("wrote {}", data::write_layout(&dir, &layout)?.display());
 

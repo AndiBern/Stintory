@@ -21,6 +21,8 @@ pub struct Layout {
     pub source: Value,
     pub left: Vec<P>,
     pub right: Vec<P>,
+    /// The official turns (made with `turns`), in the layout's coordinates
+    pub turns: Vec<Value>,
 }
 
 /// Layout ids: lower-case letters, digits and dashes.
@@ -73,6 +75,7 @@ pub fn read_layout(dir: &Path, id: &str) -> Result<Layout, String> {
         source: doc["source"].clone(),
         left: points(&doc, "left", &path)?,
         right: points(&doc, "right", &path)?,
+        turns: doc["turns"].as_array().cloned().unwrap_or_default(),
     })
 }
 
@@ -96,6 +99,7 @@ pub fn write_layout(dir: &Path, l: &Layout) -> Result<PathBuf, String> {
         "plane": "pos_x/pos_y of the source game, metres",
         "spacing_m": l.spacing_m,
         "source": l.source,
+        "turns": l.turns,
     });
     let head = serde_json::to_string_pretty(&head).map_err(|e| e.to_string())?;
     // reopen the object to append the point lists
@@ -162,6 +166,7 @@ mod tests {
             source: json!({ "game": "lmu" }),
             left: vec![[1.0, 2.0], [3.25, -4.5]],
             right: vec![[5.0, 6.0]],
+            turns: vec![json!({ "id": "abbey", "name": "Abbey" })],
         };
         write_layout(&dir, &l).unwrap();
         let back = read_layout(&dir, "test-gp").unwrap();
@@ -169,6 +174,7 @@ mod tests {
         assert_eq!(back.left, l.left);
         assert_eq!(back.right, l.right);
         assert_eq!(back.source["game"], "lmu");
+        assert_eq!(back.turns, l.turns);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
