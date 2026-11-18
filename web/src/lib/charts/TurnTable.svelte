@@ -1,14 +1,14 @@
 <!-- SPDX-FileCopyrightText: 2026 The Stintory Contributors -->
 <!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
 <!--
-	The corners of the comparison: where a lap loses time to the reference and
-	what it does differently there. Clicking a corner shows it in the charts
+	The turns of the comparison: where a lap loses time to the reference and
+	what it does differently there. Clicking a turn shows it in the charts
 	and on the map.
 -->
 <script lang="ts">
-	import type { CompareData, Corner } from '#lib/api/index.ts';
+	import type { CompareData, Turn } from '#lib/api/index.ts';
 	import { lapColor } from './colors.ts';
-	import { byTimeLost, cornerRows, formatKmh, formatSeconds, type CornerRow } from './corners.ts';
+	import { byTimeLost, turnRows, formatKmh, formatSeconds, type TurnRow } from './turns.ts';
 	import { loadFlag, saveFlag } from '#lib/view-prefs.ts';
 
 	let {
@@ -20,9 +20,9 @@
 		data: CompareData;
 		/** short label per lap */
 		labels: string[];
-		/** number of the corner being looked at */
+		/** number of the turn being looked at */
 		selected?: number | null;
-		onselect: (corner: Corner) => void;
+		onselect: (turn: Turn) => void;
 	} = $props();
 
 	/** rows shown before "Show all" */
@@ -36,11 +36,12 @@
 	let order = $state<'lost' | 'lap'>('lost');
 	let all = $state(false);
 	/** the table is shown; collapsing is remembered across visits */
-	let open = $state(loadFlag('compare.corners.open', true));
+	// stored as compare.corners.open before the corners were called turns
+	let open = $state(loadFlag('compare.turns.open', loadFlag('compare.corners.open', true)));
 
 	function toggle() {
 		open = !open;
-		saveFlag('compare.corners.open', open);
+		saveFlag('compare.turns.open', open);
 	}
 
 	// a lap removed from the comparison falls back to the first one
@@ -49,7 +50,7 @@
 	});
 	const k = $derived(comparing ? Math.min(lap, data.laps.length - 1) : 0);
 	const rows = $derived.by(() => {
-		const r = cornerRows(data, k);
+		const r = turnRows(data, k);
 		return comparing && order === 'lost' ? byTimeLost(r) : r;
 	});
 	const shown = $derived(all || !comparing ? rows : rows.slice(0, TOP));
@@ -60,23 +61,23 @@
 		return s > 0 ? 'text-red-300' : 'text-emerald-300';
 	}
 
-	function name(r: CornerRow): string {
-		return `${r.corner.number} ${r.corner.direction === 'left' ? 'left' : 'right'}`;
+	function name(r: TurnRow): string {
+		return `T${r.turn.number} ${r.turn.direction === 'left' ? 'left' : 'right'}`;
 	}
 
 	const tab =
 		'rounded px-2 py-1 text-zinc-400 hover:text-zinc-100 aria-pressed:bg-zinc-700 aria-pressed:text-zinc-100';
 </script>
 
-{#if data.corners && rows.length > 0}
-	<section class="mb-5" aria-labelledby="corners-title">
+{#if data.turns && rows.length > 0}
+	<section class="mb-5" aria-labelledby="turns-title">
 		<div class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-2">
-			<h2 id="corners-title" class="text-lg font-semibold">
+			<h2 id="turns-title" class="text-lg font-semibold">
 				<button
 					type="button"
 					class="flex items-center gap-1.5 hover:text-zinc-50"
 					aria-expanded={open}
-					aria-controls="corners-body"
+					aria-controls="turns-body"
 					onclick={toggle}
 				>
 					<svg
@@ -89,7 +90,7 @@
 						stroke-linecap="round"
 						stroke-linejoin="round"
 						aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg
-					>Corners
+					>Turns
 				</button>
 			</h2>
 			{#if comparing}
@@ -144,12 +145,12 @@
 		</div>
 
 		{#if open}
-			<div id="corners-body">
+			<div id="turns-body">
 				<div class="overflow-x-auto">
 					<table class="text-left text-sm" class:w-full={comparing}>
 						<thead class="text-zinc-400">
 							<tr>
-								<th class="py-2 pr-3 font-normal">Corner</th>
+								<th class="py-2 pr-3 font-normal">Turn</th>
 								{#if comparing}
 									<th class="pr-3 text-right font-normal">Time lost</th>
 									<th class="pr-3 text-right font-normal" title="Up to the apex / after the apex"
@@ -160,7 +161,7 @@
 									>
 									<th
 										class="pr-3 text-right font-normal"
-										title="Speed at the corner's end, km/h (reference)">Exit</th
+										title="Speed at the turn's end, km/h (reference)">Exit</th
 									>
 									<th class="font-normal">Difference to the reference</th>
 								{:else}
@@ -169,25 +170,25 @@
 									>
 									<th class="pl-6 text-right font-normal" title="Lowest speed, km/h">Apex</th>
 									<th class="pl-6 text-right font-normal">Gear</th>
-									<th class="pl-6 text-right font-normal" title="Speed at the corner's end, km/h"
+									<th class="pl-6 text-right font-normal" title="Speed at the turn's end, km/h"
 										>Exit</th
 									>
 								{/if}
 							</tr>
 						</thead>
 						<tbody>
-							{#each shown as r (r.corner.number)}
+							{#each shown as r (r.turn.number)}
 								<tr
 									class="border-t border-zinc-800 hover:bg-zinc-900"
-									class:bg-zinc-900={selected === r.corner.number}
+									class:bg-zinc-900={selected === r.turn.number}
 								>
 									<td class="py-1.5 pr-3 whitespace-nowrap">
 										<button
 											type="button"
 											class="text-left text-zinc-200 underline decoration-zinc-600 underline-offset-2 hover:text-zinc-50 hover:decoration-zinc-300"
-											title="Show in the charts and on the map ({Math.round(r.corner.apexM)} m)"
-											aria-current={selected === r.corner.number ? 'true' : undefined}
-											onclick={() => onselect(r.corner)}
+											title="Show in the charts and on the map ({Math.round(r.turn.apexM)} m)"
+											aria-current={selected === r.turn.number ? 'true' : undefined}
+											onclick={() => onselect(r.turn)}
 										>
 											{name(r)}{#if r.lap.flatOut}<span class="ml-1.5 text-xs text-zinc-500"
 													>flat</span
@@ -242,12 +243,12 @@
 						class="mt-1 text-xs text-zinc-400 hover:text-zinc-200"
 						onclick={() => (all = !all)}
 					>
-						{all ? 'Show fewer' : `Show all ${rows.length} corners`}
+						{all ? 'Show fewer' : `Show all ${rows.length} turns`}
 					</button>
 				{/if}
 				<p class="mt-1 text-xs text-zinc-500">
-					Each corner counts from before braking to the next corner, the straight after it included,
-					so the times add up to the lap. Corners are numbered by Stintory, not the track’s official
+					Each turn counts from before braking to the next turn, the straight after it included, so
+					the times add up to the lap. Turns are numbered by Stintory, not the track’s official
 					turns.
 				</p>
 			</div>

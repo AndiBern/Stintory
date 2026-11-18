@@ -35,7 +35,7 @@ lap to find its rotation and shift (section 5).
    - a normal lap (you can't switch sides at the start line),
    - **right lap**: the outer edge of the right tires on the right white
      line.
-4. Drive slowly and steadily (40–80 km/h), also through the corners. The
+4. Drive slowly and steadily (40–80 km/h), also through the turns. The
    car shouldn't slide: the tool assumes it points where it goes.
 5. Use a camera where you can see the tires and the line (chase cam). Stay on
    the white line where curbs are outside it. Where there is no line (pit
@@ -137,7 +137,7 @@ other laps: outer tire more than 0.3 m beyond a line in 13.0 % of samples, more 
   moments; around 10–15 % of samples beyond 0.3 m is normal for fast laps.
   High values on every lap point to a wrong half width.
 - **plot**: the left edge in red, the right edge in blue, the other laps in
-  gray and the game's edge points (LMU) in green. Zoom into the corners: the
+  gray and the game's edge points (LMU) in green. Zoom into the turns: the
   gray laps should touch the lines at the apexes and the exits.
 
 ## 5. Add another game's version of a layout
@@ -255,7 +255,7 @@ cargo run --release -p sy-track-edges -- turns \
 ```
 
 - **The turns** come from the layout's geometry: the curvature of the center
-  line between the edges, with the thresholds of the app's corner analysis
+  line between the edges, with the thresholds of the app's turn analysis
   (a radius below 250 m somewhere, extending while below 500 m, at least
   15 m long; bends in the same direction less than 30 m apart are one
   turn). The geometry is the same for every car, so a kink taken flat out
@@ -263,7 +263,7 @@ cargo run --release -p sy-track-edges -- turns \
 - **A turn's sector** starts 10 m before the earliest braking or lift for
   it, and not before the apex of the turn before; it ends where the next
   sector starts, so the sectors cover the whole lap. Braking and lifting are
-  measured as in the app's corner analysis, on the hot laps of the
+  measured as in the app's turn analysis, on the hot laps of the
   recordings: full laps within 90 % of the fastest lap's average speed. Per
   recording (one car), the 75th percentile of its laps counts, so one stray
   lap doesn't decide; over the recordings, the earliest. Give recordings of
@@ -411,10 +411,10 @@ in). `source` has the same fields as in a layout; a lap that wasn't used is
   whose version of a track isn't laser-scanned may differ in shape. The fit
   line and its warning show that.
 - `turns` merges bends in the same direction less than 30 m apart, as the
-  app's corner analysis does; where the official turn list counts them as
+  app's turn analysis does; where the official turn list counts them as
   two, the layout file has to be changed by hand. Turns can't be added,
   split or moved in a tool yet.
-- The app doesn't use the turns yet: its corner analysis still finds the
-  corners on the reference lap.
+- The app doesn't use the turns yet: its turn analysis still finds the
+  turns on the reference lap.
 - `align` only matches layouts driven in the same direction. A reversed
   layout stops with "runs the other way round".

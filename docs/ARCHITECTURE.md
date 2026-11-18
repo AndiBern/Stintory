@@ -20,7 +20,7 @@ See [RESEARCH.md](RESEARCH.md) for the telemetry interfaces and the competitor a
 | Export format | `.stintory` bundles (§8) |
 | Login | **Username + password**, **passkeys** (WebAuthn) and **TOTP** 2FA (§9.3) |
 | Raw data | Raw game data is spooled to disk and **deleted once processed**. A debug setting keeps the raw files (§5.1) |
-| AI | No built-in AI service. The user's own assistant reads laps and the corner analysis over MCP: from the server (`/mcp`) or from the desktop app (`stintory mcp`) (§6.5) |
+| AI | No built-in AI service. The user's own assistant reads laps and the turn analysis over MCP: from the server (`/mcp`) or from the desktop app (`stintory mcp`) (§6.5) |
 
 ## 2. Scope
 
@@ -70,7 +70,7 @@ crates/
   sy-source-f1/            # UDP parser 2025/2026 formats (all platforms)
   sy-source-lmu/           # LMU_Data reader (cfg windows) + REST poller
   sy-store/                # local SQLite + Parquet blob store, export/import bundles
-  sy-analysis/             # distance resampling, delta, track map, sectors, corner insights
+  sy-analysis/             # distance resampling, delta, track map, sectors, turn insights
   sy-sync/                 # sync client (HTTP)
   sy-server/               # axum server binary
   sy-bridge/               # Proton bridge: sy-bridge.exe (in the game's prefix) + the app's client
@@ -224,7 +224,7 @@ Pipeline: `game → reader → raw spool file (append) → parser → recorder �
 2. **Time delta**: Δt(d) = t_A(d) − t_B(d). Also the delta's derivative to highlight where time is gained/lost.
 3. **Track map**: from `pos_x/y` (F1/LMU) or dead reckoning/GPS (iRacing). Store a smoothed outline per track (median of several clean laps) in `Track.outline`. Color by delta/speed/throttle/brake.
 4. **Sectors**: game sectors.
-5. **Corner insights** (local, no AI service; `sy_analysis::corners`): corners come from the reference lap's curvature `g_lat / speed²` (smoothed, radius < 250 m, same-direction bends < 30 m apart merged, a bend inside the next corner's braking zone belongs to that corner). Per corner and lap: braking point, peak pressure and release, lift, lowest speed and gear, throttle pick-up, full throttle, exit speed, and the time lost, split into entry (to the apex) and exit. The lap is split into one segment per corner (approach → next approach, wrapping around the line), so the times lost add up to the gap between the laps. Checked on the iRacing, F1 and LMU recordings (e.g. Hungaroring 14, Suzuka 18, Snetterton 300 11 corners). Shown in the compare view (corner list sorted by time lost, corner numbers on the map) and part of `CompareData`. AI assistants read it through the server's MCP endpoint (`/mcp`, docs/SERVER.md): OAuth 2.1 (own authorization server, client ID metadata documents or dynamic registration, PKCE, resource-bound access tokens, rotating refresh tokens with reuse detection) or read-only device tokens; tools for tracks, sessions, best laps, corner comparison and telemetry excerpts. Without a server, the desktop app serves the same tools from the local data: `stintory mcp` speaks MCP over stdio for assistants on the same computer (Settings → AI shows the command). The tools and the protocol live once in `sy-mcp` behind a small data trait.
+5. **Turn insights** (local, no AI service; `sy_analysis::turns`): turns come from the reference lap's curvature `g_lat / speed²` (smoothed, radius < 250 m, same-direction bends < 30 m apart merged, a bend inside the next turn's braking zone belongs to that turn). Per turn and lap: braking point, peak pressure and release, lift, lowest speed and gear, throttle pick-up, full throttle, exit speed, and the time lost, split into entry (to the apex) and exit. The lap is split into one segment per turn (approach → next approach, wrapping around the line), so the times lost add up to the gap between the laps. Checked on the iRacing, F1 and LMU recordings (e.g. Hungaroring 14, Suzuka 18, Snetterton 300 11 turns). Shown in the compare view (turn list sorted by time lost, turn numbers on the map) and part of `CompareData`. AI assistants read it through the server's MCP endpoint (`/mcp`, docs/SERVER.md): OAuth 2.1 (own authorization server, client ID metadata documents or dynamic registration, PKCE, resource-bound access tokens, rotating refresh tokens with reuse detection) or read-only device tokens; tools for tracks, sessions, best laps, turn comparison and telemetry excerpts. Without a server, the desktop app serves the same tools from the local data: `stintory mcp` speaks MCP over stdio for assistants on the same computer (Settings → AI shows the command). The tools and the protocol live once in `sy-mcp` behind a small data trait.
 
 Frontend gets resampled arrays (not raw) for comparison. These are computed on demand and cached in memory (LRU).
 
@@ -389,7 +389,7 @@ The MVP is complete (version 0.2.0, November 2026): the core features of §2 wor
 | Area | What works |
 |---|---|
 | Capture | iRacing live (Windows) and `.ibt` import (everywhere). F1 25 incl. the 2026 Season Pack format over UDP (Windows, Linux, consoles/other PCs, forwarding to other apps). LMU from the shared memory (Windows, and Linux through `sy-bridge.exe` or from `/dev/shm` when another shared-memory bridge puts it there). Raw spool with crash recovery, player-only filtering before the spool. All three games checked with real recordings, which are golden tests (docs/games/) |
-| Analysis | Distance resampling, delta, track map, game sectors, corner insights (§6.5) |
+| Analysis | Distance resampling, delta, track map, game sectors, turn insights (§6.5) |
 | Desktop app | Sessions, session detail, lap view, compare with synced traces and map, reference laps (own, imported, shared), `.stintory` + CSV export/import, settings for every game, Proton bridge setup, MCP over stdio (`stintory mcp`), close to tray, single instance |
 | Server | Docker image; accounts with password, TOTP + recovery codes and passkeys; admin page and CLI reset; device login from the desktop app; sync of own data; teams, invites and sharing; web UI with the same views as the desktop app; reference laps across users; MCP endpoint with OAuth 2.1 (docs/SERVER.md) |
 

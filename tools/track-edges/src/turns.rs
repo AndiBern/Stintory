@@ -4,8 +4,8 @@
 //! `turns`: a layout's turns and their sectors.
 //!
 //! - The turns come from the layout's geometry: the curvature of the centre
-//!   line between the edges, with the thresholds of the app's corner
-//!   detection (sy-analysis `corners.rs`). The geometry is the same for every
+//!   line between the edges, with the thresholds of the app's turn
+//!   detection (sy-analysis `turns.rs`). The geometry is the same for every
 //!   car, so a kink taken flat out is a turn too.
 //! - A turn's sector starts before the earliest braking or lift of all hot
 //!   laps of the recordings (any game mapped to the layout), never before the
@@ -21,7 +21,7 @@ use crate::data::{self, Layout};
 use crate::geom::{Index, P, dist, resample};
 use crate::{LapInfo, files_of, load, required};
 
-/// A turn needs a radius below this somewhere, metres (as `corners.rs`).
+/// A turn needs a radius below this somewhere, metres (as `turns.rs`).
 const TURN_RADIUS_M: f64 = 250.0;
 /// A turn extends while the radius is below this, metres.
 const EDGE_RADIUS_M: f64 = 500.0;
@@ -153,7 +153,7 @@ fn ahead(from: usize, to: usize, n: usize) -> usize {
 }
 
 /// For each turn: metres before its apex where this lap starts braking or
-/// lifting for it, as the app's corner analysis measures it (`corners.rs`):
+/// lifting for it, as the app's turn analysis measures it (`turns.rs`):
 /// the braking that leads to the lap's slowest point in the turn (gaps up to
 /// 5 m, no full throttle between them), and the last moment at full throttle
 /// before that. `None` for a turn
@@ -427,13 +427,13 @@ pub fn turns(args: &[String]) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    /// A rectangle with rounded corners (radius 50 m), driven
+    /// A rectangle with rounded turns (radius 50 m), driven
     /// counter-clockwise: four left-hand turns.
     fn rounded_rectangle() -> Vec<P> {
         let mut p = Vec::new();
         let r = 50.0;
-        let corners = [(400.0, 0.0), (400.0, 200.0), (0.0, 200.0), (0.0, 0.0)];
-        for (k, (cx, cy)) in corners.iter().enumerate() {
+        let turns = [(400.0, 0.0), (400.0, 200.0), (0.0, 200.0), (0.0, 0.0)];
+        for (k, (cx, cy)) in turns.iter().enumerate() {
             let a0 = -std::f64::consts::FRAC_PI_2 + k as f64 * std::f64::consts::FRAC_PI_2;
             for s in 0..=20 {
                 let a = a0 + f64::from(s) / 20.0 * std::f64::consts::FRAC_PI_2;

@@ -173,22 +173,22 @@ export interface CompareData {
 	units: Record<string, string>;
 	laps: LapTrace[];
 	/**
-	 * Corners of the reference lap and how each lap drives them; null if the
+	 * Turns of the reference lap and how each lap drives them; null if the
 	 * reference has no lateral acceleration
 	 */
-	corners?: CornerReport | null;
+	turns?: TurnReport | null;
 }
 
 export type TurnDirection = 'left' | 'right';
 
 /**
- * A corner, found on the reference lap; distances in metres from the line.
+ * A turn, found on the reference lap; distances in metres from the line.
  * Its segment runs from before the earliest braking, lift or turn-in of the
- * compared laps to the next corner's segment and includes the straight after
+ * compared laps to the next turn's segment and includes the straight after
  * it. The last one wraps around the line (segmentEndM < segmentStartM), so
  * the segment times add up to the lap time.
  */
-export interface Corner {
+export interface Turn {
 	/** From 1 in driving order (Stintory's count, not the official turns) */
 	number: number;
 	direction: TurnDirection;
@@ -202,10 +202,10 @@ export interface Corner {
 }
 
 /**
- * How one lap drives one corner. Distances in metres from the line, speeds
+ * How one lap drives one turn. Distances in metres from the line, speeds
  * m/s, pedals 0–1; null where there is no data or the event doesn't happen.
  */
-export interface CornerLapStats {
+export interface TurnLapStats {
 	timeS: number | null;
 	/** vs. the reference, positive = slower */
 	timeLostS: number | null;
@@ -227,10 +227,10 @@ export interface CornerLapStats {
 	flatOut: boolean;
 }
 
-export interface CornerReport {
-	corners: Corner[];
+export interface TurnReport {
+	turns: Turn[];
 	/** Reference first, like {@link CompareData.laps} */
-	laps: { lapId: string; corners: CornerLapStats[] }[];
+	laps: { lapId: string; turns: TurnLapStats[] }[];
 }
 
 export interface ImportResult {

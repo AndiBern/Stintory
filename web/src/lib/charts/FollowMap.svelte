@@ -11,7 +11,7 @@
 	track between its edges where Stintory has them (track-edges.ts).
 -->
 <script lang="ts">
-	import type { CompareData, Corner } from '#lib/api/index.ts';
+	import type { CompareData, Turn } from '#lib/api/index.ts';
 	import { lapColor } from './colors.ts';
 	import {
 		carIndex,
@@ -35,7 +35,7 @@
 		cursor,
 		labels,
 		section = null,
-		corners = [],
+		turns = [],
 		mode = $bindable('distance')
 	}: {
 		data: CompareData;
@@ -45,8 +45,8 @@
 		labels: string[];
 		/** the part of the lap being looked at, highlighted in the overview */
 		section?: Section | null;
-		/** corners, numbered at their apex on the outside of the bend */
-		corners?: Corner[];
+		/** turns, labelled at their apex on the outside of the bend */
+		turns?: Turn[];
 		mode?: OffsetMode;
 	} = $props();
 
@@ -384,8 +384,8 @@
 			ctx.stroke();
 		}
 
-		// corner numbers, on the outside of the bend (before the cars, which
-		// go on top)
+		// turn labels (T1, T2, …), on the outside of the bend (before the
+		// cars, which go on top)
 		ctx.restore();
 		ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif';
 		ctx.textAlign = 'center';
@@ -400,7 +400,7 @@
 				y: HEIGHT / 2 - zoom * (dx * rs + dy * rc)
 			};
 		};
-		for (const c of corners) {
+		for (const c of turns) {
 			const i = Math.round(c.apexM / data.stepM);
 			const p = positionAt(focusLap, i);
 			const h = headingAt(focusLap, i, data.stepM, 8);
@@ -410,8 +410,13 @@
 			const d = 22 / zoom;
 			const s = toScreen({ x: p.x + Math.cos(out) * d, y: p.y + Math.sin(out) * d });
 			if (s.x < -20 || s.y < -20 || s.x > width + 20 || s.y > HEIGHT + 20) continue;
+			// a pill around the label
+			const label = `T${c.number}`;
+			const half = Math.max(0, ctx.measureText(label).width / 2 - 4);
 			ctx.beginPath();
-			ctx.arc(s.x, s.y, 10, 0, Math.PI * 2);
+			ctx.arc(s.x - half, s.y, 10, Math.PI / 2, (3 * Math.PI) / 2);
+			ctx.arc(s.x + half, s.y, 10, (3 * Math.PI) / 2, Math.PI / 2);
+			ctx.closePath();
 			ctx.fillStyle = page;
 			ctx.globalAlpha = 0.85;
 			ctx.fill();
@@ -420,7 +425,7 @@
 			ctx.lineWidth = 1;
 			ctx.stroke();
 			ctx.fillStyle = muted;
-			ctx.fillText(String(c.number), s.x, s.y + 0.5);
+			ctx.fillText(label, s.x, s.y + 0.5);
 		}
 		ctx.save();
 		ctx.translate(width / 2, HEIGHT / 2);

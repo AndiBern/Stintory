@@ -90,7 +90,7 @@
 			</dd>
 		</dl>
 		<p class="mb-4 text-sm text-zinc-400">
-			It can read your sessions, laps and the corner analysis, and laps others share with you. It
+			It can read your sessions, laps and the turn analysis, and laps others share with you. It
 			can't change, delete or share anything. You can remove it any time on the Account page (AI
 			assistants).
 		</p>

@@ -1,15 +1,15 @@
 // SPDX-FileCopyrightText: 2026 The Stintory Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Prints the corner analysis of a recording (development: tuning the
-//! corner detection on real laps).
+//! Prints the turn analysis of a recording (development: tuning the
+//! turn detection on real laps).
 //!
 //! Records the given `.ibt` or raw `.syraw` files and compares, per
 //! session, the second fastest valid lap with the fastest one (or the laps
 //! with the given numbers).
 //!
 //! ```sh
-//! cargo run --release -p sy-capture --example corners -- <file>... [--laps <ref>,<lap>]
+//! cargo run --release -p sy-capture --example turns -- <file>... [--laps <ref>,<lap>]
 //! ```
 //!
 //! `--all` instead compares every lap with the fastest one and only prints
@@ -20,7 +20,7 @@ use std::time::Duration;
 
 use sy_capture::pipeline::{SpoolChain, decoder_for, recorder_config};
 use sy_capture::{RawSource, RecordedLap, Recorder, RecorderOutput};
-use sy_model::api::{CornerLapStats, TurnDirection};
+use sy_model::api::{TurnDirection, TurnLapStats};
 use sy_model::{BlobHash, GameId, Lap, Session};
 use sy_source_iracing::IbtSource;
 
@@ -41,7 +41,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     if files.is_empty() {
-        eprintln!("usage: corners <file>... [--laps <ref>,<lap>]");
+        eprintln!("usage: turns <file>... [--laps <ref>,<lap>]");
         std::process::exit(2);
     }
 
@@ -74,19 +74,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let best_meta = meta(best);
             for l in &own {
                 let lm = meta(l);
-                let r =
-                    sy_analysis::corners(&[(&best_meta, &best.telemetry), (&lm, &l.telemetry)])?;
+                let r = sy_analysis::turns(&[(&best_meta, &best.telemetry), (&lm, &l.telemetry)])?;
                 let lost: Vec<Option<f32>> =
-                    r.laps[1].corners.iter().map(|c| c.time_lost_s).collect();
+                    r.laps[1].turns.iter().map(|c| c.time_lost_s).collect();
                 let sum: f32 = lost.iter().flatten().sum();
                 println!(
-                    "  lap {:>2} {:>8.3} valid={:<5} out={:<5} in={:<5} corners={:>2} measured={:>2} lost {:+.3} vs {:+.3}",
+                    "  lap {:>2} {:>8.3} valid={:<5} out={:<5} in={:<5} turns={:>2} measured={:>2} lost {:+.3} vs {:+.3}",
                     l.lap.number,
                     secs(l.lap.lap_time_ms),
                     l.lap.valid,
                     l.lap.flags.out_lap,
                     l.lap.flags.in_lap,
-                    r.corners.len(),
+                    r.turns.len(),
                     lost.iter().flatten().count(),
                     sum,
                     secs(l.lap.lap_time_ms) - secs(best.lap.lap_time_ms)
@@ -114,7 +113,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         let (ref_lap, cmp_lap) = (meta(reference), meta(lap));
         let report =
-            sy_analysis::corners(&[(&ref_lap, &reference.telemetry), (&cmp_lap, &lap.telemetry)])?;
+            sy_analysis::turns(&[(&ref_lap, &reference.telemetry), (&cmp_lap, &lap.telemetry)])?;
         println!(
             "reference lap {} {:.3} s, lap {} {:.3} s",
             reference.lap.number,
@@ -127,9 +126,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "time", "brake@ (max)", "release@", "lift@", "vmin@", "thr@", "full@", "exit", "top"
         );
         let mut total = 0.0;
-        for (i, c) in report.corners.iter().enumerate() {
-            let rs = &report.laps[0].corners[i];
-            let ls = &report.laps[1].corners[i];
+        for (i, c) in report.turns.iter().enumerate() {
+            let rs = &report.laps[0].turns[i];
+            let ls = &report.laps[1].turns[i];
             let dir = match c.direction {
                 TurnDirection::Left => "L",
                 TurnDirection::Right => "R",
@@ -157,7 +156,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-fn stats(s: &CornerLapStats) -> String {
+fn stats(s: &TurnLapStats) -> String {
     let m = |v: Option<f32>| v.map_or("-".into(), |v| format!("{v:.0}"));
     let kmh = |v: Option<f32>| v.map_or("-".into(), |v| format!("{:.0}", v * 3.6));
     format!(

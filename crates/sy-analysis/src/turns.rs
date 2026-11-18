@@ -1,52 +1,52 @@
 // SPDX-FileCopyrightText: 2026 The Stintory Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Corner insights (docs/ARCHITECTURE.md §6.5): finds the corners of a track on the
+//! Turn insights (docs/ARCHITECTURE.md §6.5): finds the turns of a track on the
 //! reference lap and measures how each lap drives them: braking point, lowest
 //! speed, throttle pick-up, exit speed and the time won or lost.
 //!
-//! - Corners come from the curvature of the reference lap's line,
+//! - Turns come from the curvature of the reference lap's line,
 //!   `g_lat / speed²` (1/radius), smoothed over a few metres. Every game has
 //!   lateral acceleration with the same sign, unlike positions (each game has
 //!   its own axes) or the steering angle (depends on car and driver).
-//! - Every lap is measured at the same distances, so the corners are the
+//! - Every lap is measured at the same distances, so the turns are the
 //!   same for all laps.
-//! - The segments (see [`Corner`]) cover the whole lap: their times add up to
-//!   the lap time, so the corners where time is lost explain the gap.
+//! - The segments (see [`Turn`]) cover the whole lap: their times add up to
+//!   the lap time, so the turns where time is lost explain the gap.
 
 use std::ops::Range;
 
-use sy_model::api::{Corner, CornerLapStats, CornerReport, LapCorners, TurnDirection};
+use sy_model::api::{LapTurns, Turn, TurnDirection, TurnLapStats, TurnReport};
 use sy_model::channel::names;
 use sy_model::{Lap, LapTelemetry};
 
 use crate::{AnalysisError, Resampled, common_grid_len, resample};
 
-/// Grid resolution of the corner analysis, metres.
+/// Grid resolution of the turn analysis, metres.
 const STEP_M: f32 = 1.0;
 /// Half width of the curvature smoothing window, grid points.
 const SMOOTH_HALF: usize = 10;
 /// Speeds below this don't give a useful curvature (pit lane, spins), m/s.
 const MIN_CURVATURE_SPEED: f32 = 10.0;
-/// A corner needs a radius below this somewhere, metres.
-const CORNER_RADIUS_M: f32 = 250.0;
-/// A corner extends while the radius is below this, metres.
-const CORNER_EDGE_RADIUS_M: f32 = 500.0;
-/// Corners in the same direction closer than this are one (double apex).
+/// A turn needs a radius below this somewhere, metres.
+const TURN_RADIUS_M: f32 = 250.0;
+/// A turn extends while the radius is below this, metres.
+const TURN_EDGE_RADIUS_M: f32 = 500.0;
+/// Turns in the same direction closer than this are one (double apex).
 const MERGE_GAP_M: f32 = 30.0;
 /// Shorter bends are ignored (kerb hits, a twitch of the car), metres.
-const MIN_CORNER_LEN_M: f32 = 15.0;
+const MIN_TURN_LEN_M: f32 = 15.0;
 /// The segment starts this far before braking or turning in, metres.
 const APPROACH_MARGIN_M: f32 = 10.0;
 /// Gaps in braking up to this long still count as one braking, metres.
 const BRAKE_GAP_M: f32 = 5.0;
-/// The lowest speed in a corner is its apex only if the speed is higher
+/// The lowest speed in a turn is its apex only if the speed is higher
 /// everywhere this close around it, metres. Otherwise the speed still falls
-/// into the next corner (or rises from the previous one), and the tightest
+/// into the next turn (or rises from the previous one), and the tightest
 /// point is the apex.
 const LOCAL_MIN_M: f32 = 30.0;
-/// A bend that starts less than this after the braking for the next corner
-/// is no corner of its own but part of that braking zone, metres.
+/// A bend that starts less than this after the braking for the next turn
+/// is no turn of its own but part of that braking zone, metres.
 const BRAKING_BEND_M: f32 = 50.0;
 /// A lap whose data starts this close to the line is a full lap, metres.
 const LAP_START_M: f32 = 20.0;
@@ -69,7 +69,7 @@ const CHANNELS: &[&str] = &[
     names::G_LAT,
 ];
 
-/// A corner on the grid (indices = metres from the start/finish line).
+/// A turn on the grid (indices = metres from the start/finish line).
 #[derive(Debug, Clone)]
 struct Region {
     direction: TurnDirection,
@@ -77,24 +77,24 @@ struct Region {
     /// exclusive
     end: usize,
     /// where the reference is slowest, or the tightest point if the speed
-    /// has no minimum in the corner
+    /// has no minimum in the turn
     apex: usize,
-    /// whether the reference has its lowest speed inside the corner
+    /// whether the reference has its lowest speed inside the turn
     has_minimum: bool,
     max_curvature: f32,
     segment_start: usize,
 }
 
-/// Finds the corners on the first lap (the reference) and measures every lap
+/// Finds the turns on the first lap (the reference) and measures every lap
 /// in them.
 ///
 /// The reference needs `t`, `speed` and `g_lat`; without `g_lat` (some
 /// imported files) [`AnalysisError::MissingChannel`] is returned. Laps
 /// without pedals get `None` for the pedal statistics.
-pub fn corners(laps: &[(&Lap, &LapTelemetry)]) -> Result<CornerReport, AnalysisError> {
+pub fn turns(laps: &[(&Lap, &LapTelemetry)]) -> Result<TurnReport, AnalysisError> {
     let Some((_, reference)) = laps.first() else {
-        return Ok(CornerReport {
-            corners: Vec::new(),
+        return Ok(TurnReport {
+            turns: Vec::new(),
             laps: Vec::new(),
         });
     };
@@ -114,9 +114,9 @@ pub fn corners(laps: &[(&Lap, &LapTelemetry)]) -> Result<CornerReport, AnalysisE
     let mut regions = find_regions(reference);
 
     // A segment starts before the earliest braking or lift of all laps, so
-    // a lap that brakes early loses that time in the right corner.
+    // a lap that brakes early loses that time in the right turn.
     let margin = (APPROACH_MARGIN_M / STEP_M) as usize;
-    let measure_all = |regions: &[Region]| -> Vec<Vec<CornerLapStats>> {
+    let measure_all = |regions: &[Region]| -> Vec<Vec<TurnLapStats>> {
         traces
             .iter()
             .map(|t| (0..regions.len()).map(|i| measure(t, regions, i)).collect())
@@ -134,7 +134,7 @@ pub fn corners(laps: &[(&Lap, &LapTelemetry)]) -> Result<CornerReport, AnalysisE
         let wanted = regions[i].segment_start.min(e.saturating_sub(margin));
         let start = match i.checked_sub(1).map(|p| &mut regions[p]) {
             None => wanted,
-            // a bend the car brakes out of for this corner: its apex moves
+            // a bend the car brakes out of for this turn: its apex moves
             // before the earliest braking too
             Some(p) if !p.has_minimum => {
                 let start = wanted.max(p.start + 1).max(p.segment_start + 1);
@@ -165,12 +165,12 @@ pub fn corners(laps: &[(&Lap, &LapTelemetry)]) -> Result<CornerReport, AnalysisE
         }
     }
 
-    let corners = regions
+    let turns = regions
         .iter()
         .enumerate()
         .map(|(i, r)| {
             let next = regions.get(i + 1).unwrap_or(&regions[0]);
-            Corner {
+            Turn {
                 number: i as u32 + 1,
                 direction: r.direction,
                 start_m: r.start as f32 * STEP_M,
@@ -185,12 +185,12 @@ pub fn corners(laps: &[(&Lap, &LapTelemetry)]) -> Result<CornerReport, AnalysisE
     let laps = laps
         .iter()
         .zip(stats)
-        .map(|((lap, _), corners)| LapCorners {
+        .map(|((lap, _), turns)| LapTurns {
             lap_id: lap.id,
-            corners,
+            turns,
         })
         .collect();
-    Ok(CornerReport { corners, laps })
+    Ok(TurnReport { turns, laps })
 }
 
 /// The channels of one lap on the grid; missing ones are all `NaN`.
@@ -286,11 +286,11 @@ fn smooth(v: &[f32], half: usize) -> Vec<f32> {
         .collect()
 }
 
-/// Corners of the reference lap, with their segments.
+/// Turns of the reference lap, with their segments.
 fn find_regions(reference: &Trace) -> Vec<Region> {
     let k = curvature(reference);
-    let edge = 1.0 / CORNER_EDGE_RADIUS_M;
-    let core = 1.0 / CORNER_RADIUS_M;
+    let edge = 1.0 / TURN_EDGE_RADIUS_M;
+    let core = 1.0 / TURN_RADIUS_M;
 
     // runs of the same direction above the edge curvature
     let mut runs: Vec<(TurnDirection, usize, usize, f32)> = Vec::new();
@@ -316,7 +316,7 @@ fn find_regions(reference: &Trace) -> Vec<Region> {
         }
     }
 
-    // merge double apexes, then keep real corners
+    // merge double apexes, then keep real turns
     let gap = (MERGE_GAP_M / STEP_M) as usize;
     let mut merged: Vec<(TurnDirection, usize, usize, f32)> = Vec::new();
     for run in runs {
@@ -328,7 +328,7 @@ fn find_regions(reference: &Trace) -> Vec<Region> {
             _ => merged.push(run),
         }
     }
-    let min_len = (MIN_CORNER_LEN_M / STEP_M) as usize;
+    let min_len = (MIN_TURN_LEN_M / STEP_M) as usize;
     let kept: Vec<_> = merged
         .into_iter()
         .filter(|r| r.3 >= core && r.2 - r.1 >= min_len)
@@ -365,11 +365,11 @@ fn find_regions(reference: &Trace) -> Vec<Region> {
             && let Some(b) = brake_start(reference, floor, next_apex)
             && b <= apex
         {
-            // the car is braking for the next corner in this one
+            // the car is braking for the next turn in this one
             if b < start + braking_bend {
                 continue; // a bend in the braking zone
             }
-            // a long bend into a slow corner: its apex is before the braking
+            // a long bend into a slow turn: its apex is before the braking
             apex = b.saturating_sub(margin).max(start);
         }
         let after_previous = regions.last().map_or(0, |p| p.apex + 1);
@@ -444,7 +444,7 @@ fn brake_end(trace: &Trace, start: usize, until: usize) -> usize {
     end
 }
 
-/// Time spent in the segment of corner `i`.
+/// Time spent in the segment of turn `i`.
 fn segment_time(trace: &Trace, regions: &[Region], i: usize) -> Option<f32> {
     let r = &regions[i];
     match regions.get(i + 1) {
@@ -458,15 +458,15 @@ fn segment_time(trace: &Trace, regions: &[Region], i: usize) -> Option<f32> {
     }
 }
 
-/// Measures corner `i` on one lap (without the times).
-fn measure(trace: &Trace, regions: &[Region], i: usize) -> CornerLapStats {
+/// Measures turn `i` on one lap (without the times).
+fn measure(trace: &Trace, regions: &[Region], i: usize) -> TurnLapStats {
     let r = &regions[i];
     let next_start = next_segment_start(trace, regions, i);
-    let corner = corner_range(trace, regions, i);
+    let turn = turn_range(trace, regions, i);
     let m = |i: usize| i as f32 * STEP_M;
 
     let Some(min_idx) = lap_minimum(trace, regions, i) else {
-        return CornerLapStats::default();
+        return TurnLapStats::default();
     };
     // this lap's braking can't start before its previous real minimum
     let floor = (0..i)
@@ -474,13 +474,13 @@ fn measure(trace: &Trace, regions: &[Region], i: usize) -> CornerLapStats {
         .find(|&j| regions[j].has_minimum)
         .and_then(|j| lap_minimum(trace, regions, j))
         .map_or(0, |j| j + 1);
-    // in a corner without a minimum of its own, braking is for the next one
+    // in a turn without a minimum of its own, braking is for the next one
     let brake = if r.has_minimum {
         brake_start(trace, floor, min_idx)
     } else {
         None
     };
-    let brake_release = brake.map(|b| brake_end(trace, b, corner.end));
+    let brake_release = brake.map(|b| brake_end(trace, b, turn.end));
     let brake_max = brake
         .zip(brake_release)
         .and_then(|(b, e)| max(&trace.brake, b..e));
@@ -489,7 +489,7 @@ fn measure(trace: &Trace, regions: &[Region], i: usize) -> CornerLapStats {
         && brake.is_none()
         && min(
             &trace.throttle,
-            floor.max(r.start.saturating_sub(50))..corner.end,
+            floor.max(r.start.saturating_sub(50))..turn.end,
         )
         .is_some_and(|t| t >= LIFT);
     let lift = (!flat_out)
@@ -505,7 +505,7 @@ fn measure(trace: &Trace, regions: &[Region], i: usize) -> CornerLapStats {
         let full = first(&trace.throttle, min_idx..next_start, |t| t >= FULL);
         // walk back from full throttle (or the segment end) to where the
         // driver got on the throttle: skips blips while braking and partial
-        // throttle mid-corner. None if they never got off it (only a partial
+        // throttle mid-turn. None if they never got off it (only a partial
         // lift: see lift and full throttle).
         let from = full.unwrap_or(next_start.saturating_sub(1));
         let floor = brake.unwrap_or(floor);
@@ -527,7 +527,7 @@ fn measure(trace: &Trace, regions: &[Region], i: usize) -> CornerLapStats {
         (on, full)
     };
 
-    CornerLapStats {
+    TurnLapStats {
         time_s: None,
         time_lost_s: None,
         entry_lost_s: None,
@@ -549,20 +549,20 @@ fn measure(trace: &Trace, regions: &[Region], i: usize) -> CornerLapStats {
         full_throttle_m: full_throttle.map(m),
         exit_speed_mps: trace
             .speed
-            .get(corner.end - 1)
+            .get(turn.end - 1)
             .copied()
             .filter(|v| v.is_finite()),
         flat_out,
     }
 }
 
-/// Start of the segment after corner `i` (the end of the lap for the last).
+/// Start of the segment after turn `i` (the end of the lap for the last).
 fn next_segment_start(trace: &Trace, regions: &[Region], i: usize) -> usize {
     regions.get(i + 1).map_or(trace.len(), |n| n.segment_start)
 }
 
-/// Corner `i` as far as it isn't the approach to the next one.
-fn corner_range(trace: &Trace, regions: &[Region], i: usize) -> Range<usize> {
+/// Turn `i` as far as it isn't the approach to the next one.
+fn turn_range(trace: &Trace, regions: &[Region], i: usize) -> Range<usize> {
     let r = &regions[i];
     r.start
         ..r.end
@@ -570,12 +570,12 @@ fn corner_range(trace: &Trace, regions: &[Region], i: usize) -> Range<usize> {
             .max(r.apex + 1)
 }
 
-/// Where the lap is slowest in corner `i`; at the apex for a corner without
+/// Where the lap is slowest in turn `i`; at the apex for a turn without
 /// a minimum of its own.
 fn lap_minimum(trace: &Trace, regions: &[Region], i: usize) -> Option<usize> {
     let r = &regions[i];
     if r.has_minimum {
-        argmin(&trace.speed, corner_range(trace, regions, i))
+        argmin(&trace.speed, turn_range(trace, regions, i))
     } else {
         trace.speed[r.apex].is_finite().then_some(r.apex)
     }
@@ -649,7 +649,7 @@ mod tests {
 
     /// A bend of a synthetic track.
     #[derive(Clone, Copy)]
-    struct Turn {
+    struct Bend {
         start: f32,
         end: f32,
         /// radius, positive = right-hand
@@ -664,8 +664,8 @@ mod tests {
     const V_MAX: f32 = 50.0;
     const ACCEL: f32 = 5.0;
 
-    fn turn(start: f32, end: f32, radius: f32, speed: f32) -> Turn {
-        Turn {
+    fn bend(start: f32, end: f32, radius: f32, speed: f32) -> Bend {
+        Bend {
             start,
             end,
             radius,
@@ -676,10 +676,10 @@ mod tests {
 
     /// Speed at `d`: the slowest of top speed, braking for, driving through
     /// and accelerating out of every turn.
-    fn speed_at(turns: &[Turn], d: f32) -> (f32, bool) {
+    fn speed_at(bends: &[Bend], d: f32) -> (f32, bool) {
         let mut v = V_MAX;
         let mut braking = false;
-        for t in turns {
+        for t in bends {
             let limit = if d < t.start {
                 (t.speed * t.speed + 2.0 * t.decel * (t.start - d)).sqrt()
             } else if d <= t.end {
@@ -696,8 +696,8 @@ mod tests {
     }
 
     /// Curvature at `d`, with 15 m transitions into and out of each turn.
-    fn curvature_at(turns: &[Turn], d: f32) -> f32 {
-        turns
+    fn curvature_at(bends: &[Bend], d: f32) -> f32 {
+        bends
             .iter()
             .map(|t| {
                 let ramp = 15.0;
@@ -716,18 +716,18 @@ mod tests {
     }
 
     /// A lap of the synthetic track, sampled every 0.5 m.
-    fn lap(turns: &[Turn]) -> LapTelemetry {
+    fn lap(bends: &[Bend]) -> LapTelemetry {
         let n = (TRACK_M / 0.5) as usize + 1;
         let (mut t, mut d, mut v, mut thr, mut brk, mut lat) =
             (vec![], vec![], vec![], vec![], vec![], vec![]);
         let mut time = 0.0f32;
         for i in 0..n {
             let dist = i as f32 * 0.5;
-            let (speed, braking) = speed_at(turns, dist);
+            let (speed, braking) = speed_at(bends, dist);
             if i > 0 {
                 time += 0.5 / ((speed + v[i - 1]) / 2.0);
             }
-            let in_turn = turns.iter().any(|x| (x.start..=x.end).contains(&dist));
+            let in_turn = bends.iter().any(|x| (x.start..=x.end).contains(&dist));
             t.push(time);
             d.push(dist);
             v.push(speed);
@@ -739,7 +739,7 @@ mod tests {
             } else {
                 1.0
             });
-            lat.push(curvature_at(turns, dist) * speed * speed);
+            lat.push(curvature_at(bends, dist) * speed * speed);
         }
         let f = |name, unit, v| Channel::new(name, unit, ChannelData::F32(v));
         LapTelemetry::new(60.0)
@@ -774,11 +774,11 @@ mod tests {
         }
     }
 
-    fn track() -> Vec<Turn> {
+    fn track() -> Vec<Bend> {
         vec![
-            turn(400.0, 450.0, 30.0, 15.0),     // slow right-hander
-            turn(1100.0, 1200.0, -100.0, 30.0), // medium left-hander
-            turn(1600.0, 1650.0, 200.0, V_MAX), // flat-out kink
+            bend(400.0, 450.0, 30.0, 15.0),     // slow right-hander
+            bend(1100.0, 1200.0, -100.0, 30.0), // medium left-hander
+            bend(1600.0, 1650.0, 200.0, V_MAX), // flat-out kink
         ]
     }
 
@@ -790,10 +790,10 @@ mod tests {
     }
 
     #[test]
-    fn finds_and_measures_corners() {
+    fn finds_and_measures_turns() {
         let l = lap(&track());
-        let r = corners(&[(&meta(), &l)]).unwrap();
-        let c = &r.corners;
+        let r = turns(&[(&meta(), &l)]).unwrap();
+        let c = &r.turns;
         assert_eq!(c.len(), 3, "{c:#?}");
         assert_eq!(c[0].direction, TurnDirection::Right);
         assert_eq!(c[1].direction, TurnDirection::Left);
@@ -801,7 +801,7 @@ mod tests {
         // turn-in: the transition into the bend, blurred by the smoothing
         assert!((375.0..=400.0).contains(&c[0].start_m), "{c:#?}");
 
-        let s = &r.laps[0].corners;
+        let s = &r.laps[0].turns;
         // braking from 50 to 15 m/s at 15 m/s² takes 76 m
         let brake = s[0].brake_m.unwrap();
         assert!((320.0..=330.0).contains(&brake), "{s:#?}");
@@ -830,8 +830,8 @@ mod tests {
         let mut slow = track();
         slow[1].decel = 8.0; // brakes much earlier for the left-hander
         let slow = lap(&slow);
-        let r = corners(&[(&meta(), &reference), (&meta(), &slow)]).unwrap();
-        let (fast, slow_stats) = (&r.laps[0].corners, &r.laps[1].corners);
+        let r = turns(&[(&meta(), &reference), (&meta(), &slow)]).unwrap();
+        let (fast, slow_stats) = (&r.laps[0].turns, &r.laps[1].turns);
 
         let lost: Vec<f32> = slow_stats.iter().map(|c| c.time_lost_s.unwrap()).collect();
         assert!(lost[1] > 0.2, "{lost:?}");
@@ -847,26 +847,26 @@ mod tests {
     }
 
     #[test]
-    fn double_apex_is_one_corner() {
-        let turns = vec![
-            turn(400.0, 450.0, 40.0, 18.0),
-            turn(470.0, 520.0, 40.0, 18.0),
+    fn double_apex_is_one_turn() {
+        let bends = vec![
+            bend(400.0, 450.0, 40.0, 18.0),
+            bend(470.0, 520.0, 40.0, 18.0),
         ];
-        let r = corners(&[(&meta(), &lap(&turns))]).unwrap();
-        assert_eq!(r.corners.len(), 1, "{:#?}", r.corners);
+        let r = turns(&[(&meta(), &lap(&bends))]).unwrap();
+        assert_eq!(r.turns.len(), 1, "{:#?}", r.turns);
     }
 
     #[test]
-    fn chicane_is_two_corners() {
-        let turns = vec![
-            turn(400.0, 430.0, 40.0, 20.0),
-            turn(450.0, 480.0, -40.0, 24.0), // no braking between
+    fn chicane_is_two_turns() {
+        let bends = vec![
+            bend(400.0, 430.0, 40.0, 20.0),
+            bend(450.0, 480.0, -40.0, 24.0), // no braking between
         ];
-        let r = corners(&[(&meta(), &lap(&turns))]).unwrap();
-        let dirs: Vec<_> = r.corners.iter().map(|c| c.direction).collect();
+        let r = turns(&[(&meta(), &lap(&bends))]).unwrap();
+        let dirs: Vec<_> = r.turns.iter().map(|c| c.direction).collect();
         assert_eq!(dirs, [TurnDirection::Right, TurnDirection::Left]);
         // one braking, for the first part
-        let s = &r.laps[0].corners;
+        let s = &r.laps[0].turns;
         assert!(s[0].brake_m.is_some());
         assert_eq!(s[1].brake_m, None);
     }
@@ -881,9 +881,9 @@ mod tests {
             ))
             .unwrap();
         assert_eq!(
-            corners(&[(&meta(), &l)]),
+            turns(&[(&meta(), &l)]),
             Err(AnalysisError::MissingChannel(names::G_LAT))
         );
-        assert!(corners(&[]).unwrap().corners.is_empty());
+        assert!(turns(&[]).unwrap().turns.is_empty());
     }
 }

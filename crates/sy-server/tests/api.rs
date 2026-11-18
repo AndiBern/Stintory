@@ -2287,17 +2287,17 @@ async fn mcp_endpoint_for_ai_assistants() {
     assert_eq!(best["laps"][0]["lapId"], laps[1].id.to_string());
     assert_eq!(best["laps"][0]["driver"], "you");
 
-    // lap 1 against lap 2: one corner (both laps cover the distance at the same
+    // lap 1 against lap 2: one turn (both laps cover the distance at the same
     // rate in the sample, so no time is lost; lap 1 is slower at the apex)
     let (_, body) = mcp_modern(&s, &token, 8, "tools/call", json!({ "name": "compare_laps",
         "arguments": { "lap_id": laps[0].id.to_string(), "reference_lap_id": laps[1].id.to_string() } })).await;
     let cmp = tool_json(&body["result"]);
-    assert_eq!(cmp["corners"].as_array().unwrap().len(), 1, "{cmp}");
-    assert_eq!(cmp["corners"][0]["direction"], "right");
-    assert_eq!(cmp["corners"][0]["timeLostS"], 0.0, "{cmp}");
+    assert_eq!(cmp["turns"].as_array().unwrap().len(), 1, "{cmp}");
+    assert_eq!(cmp["turns"][0]["direction"], "right");
+    assert_eq!(cmp["turns"][0]["timeLostS"], 0.0, "{cmp}");
     assert!(
-        cmp["corners"][0]["lap"]["minSpeedKmh"].as_f64().unwrap()
-            < cmp["corners"][0]["reference"]["minSpeedKmh"]
+        cmp["turns"][0]["lap"]["minSpeedKmh"].as_f64().unwrap()
+            < cmp["turns"][0]["reference"]["minSpeedKmh"]
                 .as_f64()
                 .unwrap()
     );

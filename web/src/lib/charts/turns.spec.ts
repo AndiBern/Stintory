@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 import { describe, expect, it } from 'vitest';
-import type { CompareData, Corner, CornerLapStats } from '#lib/api/index.ts';
-import { byTimeLost, cornerNotes, cornerRange, cornerRows, formatSeconds } from './corners.ts';
+import type { CompareData, Turn, TurnLapStats } from '#lib/api/index.ts';
+import { byTimeLost, turnNotes, turnRange, turnRows, formatSeconds } from './turns.ts';
 
-function stats(s: Partial<CornerLapStats> = {}): CornerLapStats {
+function stats(s: Partial<TurnLapStats> = {}): TurnLapStats {
 	return {
 		timeS: 5,
 		timeLostS: 0,
@@ -27,7 +27,7 @@ function stats(s: Partial<CornerLapStats> = {}): CornerLapStats {
 	};
 }
 
-function corner(number: number, start: number, end: number): Corner {
+function turn(number: number, start: number, end: number): Turn {
 	return {
 		number,
 		direction: 'right',
@@ -40,7 +40,7 @@ function corner(number: number, start: number, end: number): Corner {
 	};
 }
 
-describe('cornerNotes', () => {
+describe('turnNotes', () => {
 	it('names what the lap does differently, in driving order', () => {
 		const lap = stats({
 			brakeM: 280,
@@ -50,7 +50,7 @@ describe('cornerNotes', () => {
 			fullThrottleM: 445,
 			exitSpeedMps: 29
 		});
-		expect(cornerNotes(lap, stats())).toEqual([
+		expect(turnNotes(lap, stats())).toEqual([
 			'brakes 20 m earlier',
 			'4 km/h slower at the apex',
 			'gear 1 instead of 2',
@@ -62,35 +62,35 @@ describe('cornerNotes', () => {
 
 	it('ignores differences that are noise', () => {
 		const lap = stats({ brakeM: 302, minSpeedMps: 20.1, throttleM: 395, exitSpeedMps: 30.2 });
-		expect(cornerNotes(lap, stats())).toEqual([]);
+		expect(turnNotes(lap, stats())).toEqual([]);
 	});
 
-	it('handles corners without braking', () => {
+	it('handles turns without braking', () => {
 		const flat = stats({ brakeM: null, liftM: null, flatOut: true, throttleM: null });
 		const lifting = stats({ brakeM: null, liftM: 290, throttleM: null });
-		expect(cornerNotes(lifting, flat)).toEqual(['lifts, the reference is flat out']);
-		expect(cornerNotes(flat, lifting)).toEqual(['flat out, the reference lifts']);
-		expect(cornerNotes(stats(), lifting)[0]).toBe('brakes, the reference doesn’t');
-		expect(cornerNotes(lifting, stats())[0]).toBe('doesn’t brake');
-		expect(cornerNotes(stats({ brakeM: null, liftM: 270, throttleM: null }), lifting)).toEqual([
+		expect(turnNotes(lifting, flat)).toEqual(['lifts, the reference is flat out']);
+		expect(turnNotes(flat, lifting)).toEqual(['flat out, the reference lifts']);
+		expect(turnNotes(stats(), lifting)[0]).toBe('brakes, the reference doesn’t');
+		expect(turnNotes(lifting, stats())[0]).toBe('doesn’t brake');
+		expect(turnNotes(stats({ brakeM: null, liftM: 270, throttleM: null }), lifting)).toEqual([
 			'lifts 20 m earlier'
 		]);
 	});
 });
 
-describe('corner rows', () => {
+describe('turn rows', () => {
 	const data: CompareData = {
 		stepM: 1,
 		distM: [],
 		units: {},
 		laps: [],
-		corners: {
-			corners: [corner(1, 100, 600), corner(2, 600, 1200), corner(3, 1200, 100)],
+		turns: {
+			turns: [turn(1, 100, 600), turn(2, 600, 1200), turn(3, 1200, 100)],
 			laps: [
-				{ lapId: 'a', corners: [stats(), stats(), stats()] },
+				{ lapId: 'a', turns: [stats(), stats(), stats()] },
 				{
 					lapId: 'b',
-					corners: [
+					turns: [
 						stats({ timeLostS: 0.1 }),
 						stats({ timeLostS: null }),
 						stats({ timeLostS: 0.3, brakeM: 290 })
@@ -101,20 +101,20 @@ describe('corner rows', () => {
 	};
 
 	it('compares a lap with the reference', () => {
-		const rows = cornerRows(data, 1);
-		expect(rows.map((r) => r.corner.number)).toEqual([1, 2, 3]);
+		const rows = turnRows(data, 1);
+		expect(rows.map((r) => r.turn.number)).toEqual([1, 2, 3]);
 		expect(rows[2].notes).toEqual(['brakes 10 m earlier']);
-		expect(cornerRows(data, 0)[2].notes).toEqual([]);
-		expect(cornerRows({ ...data, corners: null }, 1)).toEqual([]);
+		expect(turnRows(data, 0)[2].notes).toEqual([]);
+		expect(turnRows({ ...data, turns: null }, 1)).toEqual([]);
 	});
 
 	it('sorts by time lost, unknown last', () => {
-		expect(byTimeLost(cornerRows(data, 1)).map((r) => r.corner.number)).toEqual([3, 1, 2]);
+		expect(byTimeLost(turnRows(data, 1)).map((r) => r.turn.number)).toEqual([3, 1, 2]);
 	});
 
-	it('shows the last corner up to the lap end', () => {
-		expect(cornerRange(corner(1, 100, 600), 2000)).toEqual({ min: 100, max: 600 });
-		expect(cornerRange(corner(3, 1200, 100), 2000)).toEqual({ min: 1200, max: 2000 });
+	it('shows the last turn up to the lap end', () => {
+		expect(turnRange(turn(1, 100, 600), 2000)).toEqual({ min: 100, max: 600 });
+		expect(turnRange(turn(3, 1200, 100), 2000)).toEqual({ min: 1200, max: 2000 });
 	});
 
 	it('formats seconds with a sign', () => {

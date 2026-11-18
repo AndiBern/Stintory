@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! MCP endpoint (`POST /mcp`): lets an AI assistant (Claude Code, Claude
-//! Desktop, …) read the user's sessions, laps and the corner analysis, to
+//! Desktop, …) read the user's sessions, laps and the turn analysis, to
 //! explain where time is lost and how to improve. Read-only.
 //!
 //! Model Context Protocol over Streamable HTTP, stateless, for both protocol
