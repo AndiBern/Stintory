@@ -2,8 +2,13 @@
 
 `track-edges` builds the edge lines of a track (the white lines) from two
 laps you drive yourself: one with the left tyres on the left line, one with
-the right tyres on the right line. The result is a JSON file with both lines
-in the same coordinates as the positions on the compare map.
+the right tyres on the right line. The results go into the track data
+folder [`assets/tracks/`](../../assets/tracks/):
+
+- `layouts/<id>.json`: one real layout's two edge lines, in the coordinates
+  of the game it was driven in
+- `games.json`: for each game's track, the layout it uses and the rotation
+  and shift from the layout's coordinates to the game's
 
 No game sends its track edges in a form we can ship, and open data doesn't
 fit the games well enough. TUM's racetrack database, aligned to recorded
@@ -11,9 +16,9 @@ laps, was 0.7–2.6 m off LMU's own edges (median) and up to 5 m in chicanes.
 Driven edges at Silverstone in LMU were 0.05 m off (median, 90 % within
 0.18 m).
 
-Games that model the same layout differ only by their coordinate system.
-Edges built in one game can be moved into another with `align` and a single
-edge lap there (section 5).
+Games that model the same layout differ only by their coordinate system. So
+a layout is driven once, in any game, and each further game needs one edge
+lap to find its rotation and shift (section 5).
 
 ## 1. Record the edge laps
 
@@ -57,24 +62,37 @@ session 0: Le Mans Ultimate · Silverstone Grand Prix Circuit - WEC (5.87 km) (l
 The edge laps are the slow ones. Use the number in the first column. Several
 `.syraw` files of the same game can be given at once.
 
-## 3. Build the edges
+## 3. Build a layout
+
+Run from the repository root:
 
 ```sh
 cargo run --release -p sy-track-edges -- build telemetry_examples/LMU/lmu-….syraw \
-  --left 1 --right 3 --half-width 1.0 \
-  --out silverstone.json --svg silverstone.svg
+  --layout silverstone-gp --name "Silverstone Grand Prix Circuit" \
+  --left 1 --right 3 --half-width 1.0 --svg silverstone.svg
 ```
+
+This writes `assets/tracks/layouts/silverstone-gp.json` and adds the game's
+track to `assets/tracks/games.json` with no rotation and no shift.
 
 | Option | Meaning |
 |---|---|
+| `--layout` | the layout's id: lower-case letters, digits and dashes. One id per real layout (e.g. `silverstone-gp`, `silverstone-national`) |
+| `--name` | the layout's name (default: the game's track name) |
 | `--left`, `--right` | the edge laps (first column of `laps`) |
 | `--half-width` | metres from the car's centre to the outer edge of its tyres |
-| `--out` | the edge file (JSON) |
+| `--replace` | drive an existing layout again (see below) |
+| `--data` | the track data folder (default `assets/tracks`) |
 | `--svg` | a check plot: open it in a browser and zoom in |
 | `--spacing` | metres between the points of the edge lines (default 1) |
 
 If the tool says the left lap runs to the right of the right lap, the two lap
 numbers are swapped.
+
+An existing layout is only overwritten with `--replace`. The new lines are in
+the coordinates of the game they were driven in, so every other game's entry
+for that layout is removed from `games.json` (the tool lists them) and needs
+`align` again.
 
 ### Half widths
 
@@ -88,7 +106,7 @@ For another car, use half its width across the outer edges of the tyres.
 
 ## 4. Check the result
 
-The tool prints a report. From the Silverstone edges in LMU:
+The tool prints a report. From the Silverstone layout in LMU:
 
 ```text
 Le Mans Ultimate · Silverstone Grand Prix Circuit - WEC (5.87 km) · BMW M4 LMGT3
@@ -97,7 +115,7 @@ open ends at the line: left 1.0 m, right 1.0 m (…)
 track width: median 14.77 m, 10–90 % 12.17 … 15.19 m
 game: left lap, car centre to the game's edge: median 1.00 m, 10–90 % 0.90 … 1.12 m (…)
 game: right lap, car centre to the game's edge: median 1.00 m, 10–90 % 0.88 … 1.11 m (…)
-game: its edge points (all laps) to the driven edges: median 0.05 m, 10–90 % 0.01 … 0.18 m, 1 % over 0.5 m (12736 points)
+game: its edge points (all laps) to the edges: median 0.05 m, 10–90 % 0.01 … 0.18 m, 1 % over 0.5 m (12736 points)
 other laps: outer tyre more than 0.3 m beyond a line in 13.0 % of samples, more than 2 m in 1.8 % (…)
 ```
 
@@ -118,13 +136,12 @@ other laps: outer tyre more than 0.3 m beyond a line in 13.0 % of samples, more 
   grey and the game's edge points (LMU) in green. Zoom into the corners: the
   grey laps should touch the lines at the apexes and the exits.
 
-## 5. Use the edges in another game
+## 5. Add another game's version of a layout
 
 When another game has the same layout, one edge lap in that game is enough.
-`align` turns and moves the existing edges (the reference) onto the lap you
-drove, and writes them in that game's coordinates, starting at that game's
-start/finish line. Start lines may be in different places in the two
-games; that doesn't matter.
+`align` finds the rotation and shift that put the layout onto the lap you
+drove, and writes them to `games.json` for that game's track. Start lines
+may be in different places in the two games; that doesn't matter.
 
 1. Drive a full lap with the tyres on one of the lines (left or right),
    as in section 1. A lap on the other line as well makes the check
@@ -133,33 +150,32 @@ games; that doesn't matter.
 3. Align:
 
 ```sh
-cargo run --release -p sy-track-edges -- align silverstone-lmu.json \
-  telemetry_examples/F125/f1_25-….syraw --left 1 --half-width 0.95 \
-  --out silverstone-f1.json --svg silverstone-f1.svg
+cargo run --release -p sy-track-edges -- align telemetry_examples/F125/f1_25-….syraw \
+  --layout silverstone-gp --left 1 --half-width 0.95 --svg silverstone-f1.svg
 ```
 
 The options are those of `build`, except that `--left` and `--right` are
-each optional (give at least one) and the point spacing is the
-reference's.
+each optional (give at least one). If the game's track already has an entry,
+it's replaced.
 
 ```text
 F1 25 · Silverstone · McLaren (F1 26)
-reference: lmu · Silverstone Grand Prix Circuit - WEC (5.87 km) (silverstone-lmu.json)
-fit: reference turned by 0.789° and moved by -44.4 / -14.8 m
-fit: driven left line to the reference: median 0.10 m, 10–90 % 0.02 … 0.23 m, max 0.42 m; largest: 0.42 m at 5568 m, 0.40 m at 132 m, 0.37 m at 899 m
+layout: silverstone-gp · Silverstone Grand Prix Circuit (driven in lmu)
+fit: layout turned by 0.790° and moved by -44.4 / -14.8 m
+fit: driven left line to the layout: median 0.10 m, 10–90 % 0.02 … 0.23 m, max 0.43 m; largest: 0.43 m at 5568 m, 0.39 m at 132 m, 0.36 m at 899 m
 track width: median 14.77 m, 10–90 % 12.18 … 15.18 m
 other laps: outer tyre more than 0.3 m beyond a line in 6.4 % of samples, more than 2 m in 0.6 % (…)
 ```
 
-- **fit**: how far the driven line is from the reference after the
-  alignment, and the three places (metres after this game's line) where
-  it's furthest. Around 0.1 m median is as good as driving gets. If the
-  median is over 0.3 m or 90 % over 0.6 m, the tool prints a warning: the
-  layouts may differ, or the tyres weren't on the line. Check those places
-  in the plot.
-- The remaining lines are those of `build`. "Other laps" counts every lap
-  except the given edge laps, so an edge lap on the other side lowers the
-  share.
+- **fit**: how far the driven line is from the layout after the alignment,
+  and the three places (metres after this game's line) where it's
+  furthest. Around 0.1 m median is as good as driving gets. If the median is
+  over 0.3 m or 90 % over 0.6 m, the tool prints a warning: the layouts may
+  differ, or the tyres weren't on the line. Check those places in the plot.
+  A layout that really differs gets its own id and is built with `build`.
+- The remaining lines are those of `build`, with the layout moved into this
+  game's coordinates. "Other laps" counts every lap except the given edge
+  laps, so an edge lap on the other side lowers the share.
 
 Measured at Silverstone between LMU and F1 25: the transforms from the left
 lap only, the right lap only and both agreed within 0.1 m. The side that
@@ -167,38 +183,78 @@ wasn't driven matched the edge driven in F1 within 0.07–0.10 m (median,
 max 0.5 m). The other way round, F1's edges aligned into LMU with one LMU
 lap were 0.11 m from LMU's own edge points (median, 90 % within 0.28 m).
 
-## Output format
+## Data format
+
+### `layouts/<id>.json`
 
 ```json
 {
   "format": 1,
-  "game": "lmu",
-  "track_key": "lmu:silverstone_grand_prix_circuit_wec:5869",
-  "track_name": "Silverstone Grand Prix Circuit - WEC (5.87 km)",
-  "plane": "pos_x/pos_y, metres",
+  "id": "silverstone-gp",
+  "name": "Silverstone Grand Prix Circuit",
+  "plane": "pos_x/pos_y of the source game, metres",
   "spacing_m": 1.0,
   "source": {
     "method": "driven, tyres on the white line",
+    "game": "lmu",
+    "track_key": "lmu:silverstone_grand_prix_circuit_wec:5869",
+    "track_name": "Silverstone Grand Prix Circuit - WEC (5.87 km)",
     "car": "BMW M4 LMGT3",
     "half_width_m": 1.0,
+    "date": "2026-11-17",
     "files": ["lmu-….syraw"],
     "left_lap": { "session": 0, "lap": 1 },
     "right_lap": { "session": 0, "lap": 3 }
   },
-  "left": [[x, y], …],
-  "right": [[x, y], …]
+  "left": [
+    [-342.01, -215.03],
+    …
+  ],
+  "right": [ … ]
 }
 ```
 
 `left` and `right` are seen in the direction of travel. They start at the
-start/finish line and run in the direction of travel. Coordinates are in
-centimetre steps.
+source game's start/finish line and run in the direction of travel. The
+points are in centimetre steps, one per line. `date` is the day the session
+started (UTC).
 
-A file from `align` has `"method": "reference aligned with driven lines"`
-in `source`, plus `reference` (the reference's game, track and source) and
-`reference_to_this` (`rotation_deg`, counter-clockwise, and `shift_m`:
-reference coordinates are turned around the origin, then moved). A lap that
-wasn't used is `null`.
+### `games.json`
+
+One entry per game track key, sorted:
+
+```json
+{
+  "f1_25:7": {
+    "layout": "silverstone-gp",
+    "rotation_deg": 0.7901,
+    "shift_m": [-44.41, -14.75],
+    "fit": { "median_m": 0.08, "p90_m": 0.21 },
+    "source": { "method": "aligned with driven lines", "game": "f1_25", … }
+  },
+  "lmu:silverstone_grand_prix_circuit_wec:5869": {
+    "layout": "silverstone-gp",
+    "rotation_deg": 0.0,
+    "shift_m": [0.0, 0.0],
+    "fit": null,
+    "source": { "method": "driven, tyres on the white line", "game": "lmu", … }
+  }
+}
+```
+
+A layout point `(x, y)` is in the game's coordinates at:
+
+```text
+a = rotation_deg (counter-clockwise, around the origin)
+x' = x·cos a − y·sin a + shift_m[0]
+y' = x·sin a + y·cos a + shift_m[1]
+```
+
+No scaling: at Silverstone, a fit with scaling allowed gave 0.9998.
+`fit` is how well the driven lines matched the layout: the median and the
+90th percentile of the distances (null for the game the layout was driven
+in). `source` has the same fields as in a layout; a lap that wasn't used is
+`null`.
 
 ## How it works
 
@@ -212,12 +268,11 @@ wasn't used is `null`.
    to the left on the left lap, to the right on the right lap.
 3. The moved lines are resampled at `--spacing`.
 4. `align` (no scaling, no mirroring): it puts the centres of the driven
-   and reference lines on top of each other and tries every whole degree
-   of rotation. Then it repeatedly pairs each driven point (every 2 m) with
-   the nearest point of the reference line on the same side, drops the
-   worst 5 % of pairs and solves for the best rotation and shift. This
-   needs full laps: the first step assumes both lines cover the whole
-   track.
+   and layout lines on top of each other and tries every whole degree of
+   rotation. Then it repeatedly pairs each driven point (every 2 m) with
+   the nearest point of the layout's line on the same side, drops the worst
+   5 % of pairs and solves for the best rotation and shift. This needs full
+   laps: the first step assumes both lines cover the whole track.
 5. For LMU, the tool also reads the scoring data's `path_lateral` (the car's
    distance from the game's "center" path, + = right) and `track_edge` (the
    edge on the car's side, measured from the same path). Their difference is
@@ -236,4 +291,6 @@ wasn't used is `null`.
 - `align` has been checked at Silverstone only (LMU and F1 25). A game
   whose version of a track isn't laser-scanned may differ in shape. The fit
   line and its warning show that.
-- The app doesn't show the edges yet.
+- `align` only matches layouts driven in the same direction. A reversed
+  layout stops with "runs the other way round".
+- The app doesn't read `assets/tracks/` yet.

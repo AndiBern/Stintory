@@ -143,16 +143,6 @@ pub fn align(pairs: &[Pair<'_>]) -> Rigid {
     t
 }
 
-/// A closed line started at the point nearest to `start`.
-pub fn start_at(line: &[P], start: P) -> Vec<P> {
-    let Some(i) =
-        (0..line.len()).min_by(|&a, &b| dist(line[a], start).total_cmp(&dist(line[b], start)))
-    else {
-        return Vec::new();
-    };
-    line[i..].iter().chain(&line[..i]).copied().collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -187,10 +177,9 @@ mod tests {
             shift: [250.0, -80.0],
         };
         // the "driven" edge is the reference in another plane, started elsewhere
-        let driven: Vec<P> = start_at(&left, left[700])
-            .iter()
-            .map(|&p| truth.inverse().apply(p))
-            .collect();
+        let mut started = left.clone();
+        started.rotate_left(700);
+        let driven: Vec<P> = started.iter().map(|&p| truth.inverse().apply(p)).collect();
         let t = align(&[Pair {
             driven: &driven,
             reference: &left,

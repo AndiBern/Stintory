@@ -7,6 +7,7 @@
 //! such lap there. See `README.md` next to this crate for the process.
 
 mod align;
+mod data;
 mod geom;
 mod lmu;
 mod svg;
@@ -27,13 +28,18 @@ use geom::{Index, P, dist, dot, left_normal, length, percentile, resample, sub, 
 const USAGE: &str = "\
 usage:
   track-edges laps  <file.syraw>...
-  track-edges build <file.syraw>... --left <lap> --right <lap> --half-width <m>
-                    [--out <edges.json>] [--svg <check.svg>] [--spacing <m>]
-  track-edges align <reference.json> <file.syraw>... [--left <lap>] [--right <lap>]
-                    --half-width <m> [--out <edges.json>] [--svg <check.svg>]
+  track-edges build <file.syraw>... --layout <id> --left <lap> --right <lap> --half-width <m>
+                    [--name <text>] [--replace] [--data <dir>] [--svg <check.svg>] [--spacing <m>]
+  track-edges align <file.syraw>... --layout <id> [--left <lap>] [--right <lap>] --half-width <m>
+                    [--data <dir>] [--svg <check.svg>]
 
 <lap> is the number in the first column of `track-edges laps`.
---half-width: distance from the car's centre to the outer edge of its tyres.";
+--half-width: distance from the car's centre to the outer edge of its tyres.
+--layout: the layout's id (file name in <dir>/layouts), e.g. silverstone-gp.
+--data: the track data folder (default: assets/tracks).";
+
+/// Options without a value.
+const SWITCHES: &[&str] = &["--replace"];
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -54,6 +60,8 @@ fn main() -> ExitCode {
 
 struct SessionInfo {
     game: GameId,
+    /// Day the session started (YYYY-MM-DD)
+    date: String,
     track_key: String,
     track_name: String,
     car_name: String,
@@ -81,7 +89,9 @@ fn files_of(args: &[String]) -> Vec<PathBuf> {
     let mut files = Vec::new();
     let mut i = 0;
     while i < args.len() {
-        if args[i].starts_with("--") {
+        if SWITCHES.contains(&args[i].as_str()) {
+            i += 1;
+        } else if args[i].starts_with("--") {
             i += 2;
         } else {
             files.push(PathBuf::from(&args[i]));
@@ -148,6 +158,7 @@ fn load(files: Vec<PathBuf>) -> Result<Recording, String> {
             | RecorderOutput::SessionEnded(s) => {
                 let info = SessionInfo {
                     game: s.game,
+                    date: s.started_at.date().to_string(),
                     track_key: s.track_key.clone(),
                     track_name: s.track_name.clone(),
                     car_name: s.car_name.clone(),
@@ -433,50 +444,17 @@ fn other_laps<'a>(
     })
 }
 
-fn round(p: &[P]) -> Vec<[f64; 2]> {
-    p.iter()
-        .map(|q| {
-            [
-                (q[0] * 100.0).round() / 100.0,
-                (q[1] * 100.0).round() / 100.0,
-            ]
-        })
-        .collect()
-}
-
-#[allow(clippy::too_many_arguments)]
-fn write_outputs(
+fn write_svg(
     args: &[String],
     r: &Recording,
-    session: &SessionInfo,
+    track_key: &str,
     edge_laps: &[(&str, usize)],
-    spacing: f64,
-    source: Value,
     left: &[P],
     right: &[P],
     report: &[String],
 ) -> Result<(), String> {
-    if let Some(path) = arg::<PathBuf>(args, "--out")? {
-        let doc = json!({
-            "format": 1,
-            "game": session.game.as_str(),
-            "track_key": session.track_key,
-            "track_name": session.track_name,
-            "plane": "pos_x/pos_y, metres",
-            "spacing_m": spacing,
-            "source": source,
-            "left": round(left),
-            "right": round(right),
-        });
-        std::fs::write(
-            &path,
-            serde_json::to_string(&doc).map_err(|e| e.to_string())? + "\n",
-        )
-        .map_err(|e| format!("{}: {e}", path.display()))?;
-        println!("wrote {}", path.display());
-    }
     if let Some(path) = arg::<PathBuf>(args, "--svg")? {
-        let laps: Vec<&[P]> = other_laps(r, &session.track_key, edge_laps)
+        let laps: Vec<&[P]> = other_laps(r, track_key, edge_laps)
             .map(|l| l.pos.as_slice())
             .collect();
         let game: Vec<P> = r.game_edges.iter().map(|e| e.point).collect();
@@ -487,22 +465,53 @@ fn write_outputs(
     Ok(())
 }
 
-fn file_names(r: &Recording) -> Vec<String> {
-    r.files
-        .iter()
-        .filter_map(|f| f.file_name().map(|n| n.to_string_lossy().into_owned()))
-        .collect()
+fn data_dir(args: &[String]) -> Result<PathBuf, String> {
+    Ok(arg(args, "--data")?.unwrap_or_else(|| PathBuf::from("assets/tracks")))
 }
 
-fn lap_ref(l: &LapInfo) -> Value {
-    json!({ "session": l.session, "lap": l.number })
+/// Where a layout or a mapping came from.
+fn source_info(
+    r: &Recording,
+    session: &SessionInfo,
+    method: &str,
+    half: f64,
+    ll: Option<&LapInfo>,
+    rl: Option<&LapInfo>,
+) -> Value {
+    let lap_ref = |l: &LapInfo| json!({ "session": l.session, "lap": l.number });
+    json!({
+        "method": method,
+        "game": session.game.as_str(),
+        "track_key": session.track_key,
+        "track_name": session.track_name,
+        "car": session.car_name,
+        "half_width_m": half,
+        "date": session.date,
+        "files": r
+            .files
+            .iter()
+            .filter_map(|f| f.file_name().map(|n| n.to_string_lossy().into_owned()))
+            .collect::<Vec<_>>(),
+        "left_lap": ll.map(lap_ref),
+        "right_lap": rl.map(lap_ref),
+    })
 }
 
 fn build(args: &[String]) -> Result<(), String> {
+    let id: String = required(args, "--layout")?;
+    data::check_id(&id)?;
     let left_i: usize = required(args, "--left")?;
     let right_i: usize = required(args, "--right")?;
     let half: f64 = required(args, "--half-width")?;
     let spacing: f64 = arg(args, "--spacing")?.unwrap_or(1.0);
+    let replace = args.iter().any(|a| a == "--replace");
+    let dir = data_dir(args)?;
+    if data::layout_path(&dir, &id).exists() && !replace {
+        return Err(format!(
+            "layout {id} exists already; add --replace to drive it again \
+             (other games' entries for it then need `align` again)"
+        ));
+    }
     let r = load(files_of(args))?;
     let (ll, rl) = (lap(&r, left_i)?, lap(&r, right_i)?);
     let session = &r.sessions[ll.session];
@@ -540,43 +549,70 @@ fn build(args: &[String]) -> Result<(), String> {
     for line in &report {
         println!("{line}");
     }
-    let source = json!({
-        "method": "driven, tyres on the white line",
-        "car": session.car_name,
-        "half_width_m": half,
-        "files": file_names(&r),
-        "left_lap": lap_ref(ll),
-        "right_lap": lap_ref(rl),
-    });
-    write_outputs(
-        args, &r, session, &edge_laps, spacing, source, &left, &right, &report,
+
+    let source = source_info(
+        &r,
+        session,
+        "driven, tyres on the white line",
+        half,
+        Some(ll),
+        Some(rl),
+    );
+    let name: String = arg(args, "--name")?.unwrap_or_else(|| session.track_name.clone());
+    let layout = data::Layout {
+        id: id.clone(),
+        name,
+        spacing_m: spacing,
+        source: source.clone(),
+        left: left.clone(),
+        right: right.clone(),
+    };
+    println!("wrote {}", data::write_layout(&dir, &layout)?.display());
+
+    let mut games = data::read_games(&dir)?;
+    // a new geometry: other games' transforms pointed at the old one
+    let stale: Vec<String> = games
+        .iter()
+        .filter(|(k, v)| v["layout"] == id.as_str() && **k != session.track_key)
+        .map(|(k, _)| k.clone())
+        .collect();
+    for k in &stale {
+        games.remove(k);
+        println!("removed {k}: it pointed at the old {id}; run `align` for it again");
+    }
+    if let Some(old) = games.get(&session.track_key)
+        && old["layout"] != id.as_str()
+    {
+        println!(
+            "{} pointed at layout {}; it now points at {id}",
+            session.track_key,
+            old["layout"].as_str().unwrap_or("?")
+        );
+    }
+    games.insert(
+        session.track_key.clone(),
+        json!({
+            "layout": id,
+            "rotation_deg": 0.0,
+            "shift_m": [0.0, 0.0],
+            "fit": null,
+            "source": source,
+        }),
+    );
+    println!("wrote {}", data::write_games(&dir, &games)?.display());
+    write_svg(
+        args,
+        &r,
+        &session.track_key,
+        &edge_laps,
+        &left,
+        &right,
+        &report,
     )
 }
 
-/// Reads an edge file written by `build` (or `align`).
-fn read_edges(path: &PathBuf) -> Result<(Value, Vec<P>, Vec<P>), String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let doc: Value = serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-    if doc["format"] != 1 {
-        return Err(format!("{}: not an edge file of format 1", path.display()));
-    }
-    let line = |k: &str| -> Result<Vec<P>, String> {
-        doc[k]
-            .as_array()
-            .ok_or(format!("{}: no {k} edge", path.display()))?
-            .iter()
-            .map(|p| match (p[0].as_f64(), p[1].as_f64()) {
-                (Some(x), Some(y)) => Ok([x, y]),
-                _ => Err(format!("{}: bad point in {k}", path.display())),
-            })
-            .collect()
-    };
-    let (l, r) = (line("left")?, line("right")?);
-    Ok((doc, l, r))
-}
-
-/// Where along a driven edge it differs most from the reference: up to
-/// three places at least 100 m apart, as (metres after the line, distance).
+/// Where along a driven edge it differs most from the layout: up to three
+/// places at least 100 m apart, as (metres after the line, distance).
 fn worst_places(d: &[(f64, f64)]) -> String {
     let mut sorted: Vec<&(f64, f64)> = d.iter().collect();
     sorted.sort_by(|a, b| b.1.total_cmp(&a.1));
@@ -597,19 +633,17 @@ fn worst_places(d: &[(f64, f64)]) -> String {
 }
 
 fn align_cmd(args: &[String]) -> Result<(), String> {
-    let mut files = files_of(args);
-    if files.len() < 2 {
-        return Err(USAGE.to_string());
-    }
-    let ref_path = files.remove(0);
-    let (reference, ref_left, ref_right) = read_edges(&ref_path)?;
+    let id: String = required(args, "--layout")?;
+    data::check_id(&id)?;
+    let dir = data_dir(args)?;
+    let layout = data::read_layout(&dir, &id)?;
     let left_i: Option<usize> = arg(args, "--left")?;
     let right_i: Option<usize> = arg(args, "--right")?;
     let half: f64 = required(args, "--half-width")?;
     if left_i.is_none() && right_i.is_none() {
         return Err(format!("give --left, --right or both\n\n{USAGE}"));
     }
-    let r = load(files)?;
+    let r = load(files_of(args))?;
     let ll = left_i.map(|i| lap(&r, i)).transpose()?;
     let rl = right_i.map(|i| lap(&r, i)).transpose()?;
     let first = ll.or(rl).expect("one lap");
@@ -630,7 +664,7 @@ fn align_cmd(args: &[String]) -> Result<(), String> {
             "left",
             align::Pair {
                 driven: d,
-                reference: &ref_left,
+                reference: &layout.left,
             },
         ));
     }
@@ -639,48 +673,44 @@ fn align_cmd(args: &[String]) -> Result<(), String> {
             "right",
             align::Pair {
                 driven: d,
-                reference: &ref_right,
+                reference: &layout.right,
             },
         ));
     }
     let pairs: Vec<align::Pair<'_>> = named.iter().map(|n| n.1).collect();
-    let to_ref = align::align(&pairs);
+    let to_layout = align::align(&pairs);
 
     // same driving direction?
+    let turn = align::Rigid {
+        angle: to_layout.angle,
+        shift: [0.0, 0.0],
+    };
     let mut along = Vec::new();
     for pair in &pairs {
         let ix = Index::new(pair.reference);
         let dir = tangents(pair.driven, 3);
         for (p, t) in pair.driven.iter().zip(&dir).step_by(10) {
-            if let Some(n) = ix.nearest(to_ref.apply(*p), 40.0) {
-                let rot = align::Rigid {
-                    angle: to_ref.angle,
-                    shift: [0.0, 0.0],
-                }
-                .apply(*t);
-                along.push(dot(rot, ix.direction(n.seg)));
+            if let Some(n) = ix.nearest(to_layout.apply(*p), 40.0) {
+                along.push(dot(turn.apply(*t), ix.direction(n.seg)));
             }
         }
     }
     if percentile(&along, 50.0) < 0.0 {
-        return Err("the reference runs the other way round".into());
+        return Err(format!("layout {id} runs the other way round"));
     }
 
+    let to_game = to_layout.inverse();
     let mut report = vec![header(session)];
     report.push(format!(
-        "reference: {} · {} ({})",
-        reference["game"].as_str().unwrap_or("?"),
-        reference["track_name"].as_str().unwrap_or("?"),
-        ref_path
-            .file_name()
-            .map_or(String::new(), |n| n.to_string_lossy().into_owned())
+        "layout: {id} · {} (driven in {})",
+        layout.name,
+        layout.source["game"].as_str().unwrap_or("?")
     ));
-    let to_this = to_ref.inverse();
     report.push(format!(
-        "fit: reference turned by {:.3}° and moved by {:.1} / {:.1} m",
-        to_this.angle.to_degrees(),
-        to_this.shift[0],
-        to_this.shift[1]
+        "fit: layout turned by {:.3}° and moved by {:.1} / {:.1} m",
+        to_game.angle.to_degrees(),
+        to_game.shift[0],
+        to_game.shift[1]
     ));
     let mut all = Vec::new();
     for (name, pair) in &named {
@@ -690,47 +720,31 @@ fn align_cmd(args: &[String]) -> Result<(), String> {
             .iter()
             .enumerate()
             .filter_map(|(i, p)| {
-                ix.nearest(to_ref.apply(*p), 40.0)
+                ix.nearest(to_layout.apply(*p), 40.0)
                     .map(|n| (i as f64, n.dist))
             })
             .collect();
         let v: Vec<f64> = d.iter().map(|x| x.1).collect();
         report.push(format!(
-            "fit: driven {name} line to the reference: {}, max {:.2} m; largest: {}",
+            "fit: driven {name} line to the layout: {}, max {:.2} m; largest: {}",
             stats(&v),
             v.iter().copied().fold(0.0, f64::max),
             worst_places(&d)
         ));
         all.extend(v);
     }
-    if percentile(&all, 50.0) > 0.3 || percentile(&all, 90.0) > 0.6 {
+    let (median, p90) = (percentile(&all, 50.0), percentile(&all, 90.0));
+    if median > 0.3 || p90 > 0.6 {
         report.push(
-            "WARNING: the driven line doesn't fit the reference well. The layouts may differ \
+            "WARNING: the driven line doesn't fit the layout well. The layouts may differ \
              (or the tyres weren't on the line): check the plot."
                 .into(),
         );
     }
 
-    // the reference in this game's plane, starting at this game's line
-    let start = driven_left
-        .as_ref()
-        .or(driven_right.as_ref())
-        .and_then(|d| d.first().copied())
-        .unwrap_or([0.0, 0.0]);
-    let left = align::start_at(
-        &ref_left
-            .iter()
-            .map(|&p| to_this.apply(p))
-            .collect::<Vec<_>>(),
-        start,
-    );
-    let right = align::start_at(
-        &ref_right
-            .iter()
-            .map(|&p| to_this.apply(p))
-            .collect::<Vec<_>>(),
-        start,
-    );
+    // the layout in this game's plane, for the checks and the plot
+    let left: Vec<P> = layout.left.iter().map(|&p| to_game.apply(p)).collect();
+    let right: Vec<P> = layout.right.iter().map(|&p| to_game.apply(p)).collect();
     let mut edge_laps = Vec::new();
     if let Some(i) = left_i {
         edge_laps.push(("left", i));
@@ -749,25 +763,33 @@ fn align_cmd(args: &[String]) -> Result<(), String> {
     for line in &report {
         println!("{line}");
     }
-    let source = json!({
-        "method": "reference aligned with driven lines",
-        "reference": {
-            "game": reference["game"],
-            "track_key": reference["track_key"],
-            "source": reference["source"],
-        },
-        "reference_to_this": {
-            "rotation_deg": to_this.angle.to_degrees(),
-            "shift_m": to_this.shift,
-        },
-        "car": session.car_name,
-        "half_width_m": half,
-        "files": file_names(&r),
-        "left_lap": ll.map(lap_ref),
-        "right_lap": rl.map(lap_ref),
-    });
-    let spacing = reference["spacing_m"].as_f64().unwrap_or(1.0);
-    write_outputs(
-        args, &r, session, &edge_laps, spacing, source, &left, &right, &report,
+
+    let mut games = data::read_games(&dir)?;
+    if let Some(old) = games.get(&session.track_key) {
+        println!(
+            "{} pointed at layout {} already; replaced",
+            session.track_key,
+            old["layout"].as_str().unwrap_or("?")
+        );
+    }
+    games.insert(
+        session.track_key.clone(),
+        json!({
+            "layout": id,
+            "rotation_deg": data::round_to(to_game.angle.to_degrees(), 4),
+            "shift_m": [data::round_to(to_game.shift[0], 2), data::round_to(to_game.shift[1], 2)],
+            "fit": { "median_m": data::round_to(median, 2), "p90_m": data::round_to(p90, 2) },
+            "source": source_info(&r, session, "aligned with driven lines", half, ll, rl),
+        }),
+    );
+    println!("wrote {}", data::write_games(&dir, &games)?.display());
+    write_svg(
+        args,
+        &r,
+        &session.track_key,
+        &edge_laps,
+        &left,
+        &right,
+        &report,
     )
 }
