@@ -272,14 +272,58 @@ cargo run --release -p sy-track-edges -- turns \
   together.
 - **Ids and names**: a new turn gets the id `turn-NN` (its order from the
   layout's start line) and an empty name. Enter the official names in the
-  layout file, and change the id to something lasting if you like (e.g.
-  `copse`): ids must stay the same once in use. Running `turns` again keeps
-  the id and name of every turn found again (apex within 30 m) and lists the
-  turns not found anymore.
+  turn editor (section 8), and change the id to something lasting if you
+  like (e.g. `copse`): ids must stay the same once in use. Running `turns`
+  again keeps the id and name of every turn found again (apex within 30 m)
+  and lists the turns not found anymore.
+- **Edited by hand**: turns set in the turn editor stay as they are, a
+  sector start set there too, and a detected turn deleted there isn't added
+  again (see section 8). A detected turn whose apex lies inside a turn set
+  by hand is left out.
 - **Turn numbers** (T1, T2, …) aren't stored: they count from a lap's start
   line, which differs between games, and are worked out when a lap is
   shown. `view` shows the turns numbered from its recordings' start line,
   with the sector starts as dashed lines across the track.
+
+## 8. Edit the turns
+
+The official turn list is a convention, so the detected turns need
+corrections: two bends that count as one turn, or one bend that counts as
+two (The Loop and Aintree at Silverstone). `view` has a turn editor for
+that. Start it with recordings of the track, so the sector starts of new
+turns come from their braking:
+
+```sh
+cargo run --release -p sy-track-edges -- view telemetry_examples/LMU/lmu-….syraw \
+  --layout silverstone-gp
+```
+
+Click *Edit turns* under *Turns*. Each turn shows its stretch along the
+track, a dot at its apex and a square on its sector start line. Blue turns
+were found by `turns`, amber ones were set by hand; a solid line is a
+sector start set by hand.
+
+- **Add**: click on the track. Inside an existing turn, that turn is split:
+  the two share the stretch between their apexes, divided at its straightest
+  point.
+- **Move**: drag a turn's dot along the track (not past its neighbors). Its
+  stretch is worked out again from the bend when saving.
+- **Sector start**: drag the square, between the apex before and this one.
+- **Delete**: select a turn (click its dot) and press Del, or ✕ in the list.
+- **Merge**: ⤓ in the list merges a turn with the next one; the tighter
+  apex stays.
+- **Id, name, direction**: in the list. Ids are lower-case letters, digits
+  and dashes, each used once.
+
+*Save* writes the turns into the layout file (Discard goes back to the last
+saved state). New and moved turns get their sector start from the braking
+in the viewer's recordings, as `turns` does; without recordings, 10 m before
+the turn. A turn added, moved, split, merged or turned the other way is
+marked as set by hand; a new id or name alone doesn't change that.
+
+The page saves only through the tool on 127.0.0.1: the tool accepts
+nothing from other web pages (only JSON from its own page, only for its own
+address).
 
 ## Data format
 
@@ -315,8 +359,16 @@ cargo run --release -p sy-track-edges -- turns \
       "sector_start": [x, y],
       "min_radius_m": 52.0
     },
+    {
+      "id": "turn-18",
+      "name": "Aintree",
+      …,
+      "manual": true,
+      "sector_manual": true
+    },
     …
   ],
+  "turns_removed": [[x, y]],
   "left": [
     [-342.01, -215.03],
     …
@@ -334,9 +386,11 @@ started (UTC).
 are points on the center line, in the layout's coordinates like the edges:
 where the turn starts and ends, its apex (the tightest point) and where its
 sector starts (the sector ends at the next turn's `sector_start`).
-`min_radius_m` is the radius at the apex. `build --replace` removes the
-turns, because the new edges may be in another game's coordinates: run
-`turns` again.
+`min_radius_m` is the radius at the apex. `manual` marks a turn set by
+hand and `sector_manual` a sector start set by hand (both only when true);
+`turns_removed` (only when not empty) has the apexes of detected turns
+deleted by hand. `build --replace` removes the turns, because the new edges
+may be in another game's coordinates: run `turns` again.
 
 ### `games.json`
 
@@ -412,8 +466,9 @@ in). `source` has the same fields as in a layout; a lap that wasn't used is
   line and its warning show that.
 - `turns` merges bends in the same direction less than 30 m apart, as the
   app's turn analysis does; where the official turn list counts them as
-  two, the layout file has to be changed by hand. Turns can't be added,
-  split or moved in a tool yet.
+  two, split them in the turn editor.
+- A turn's start and end can't be moved directly in the turn editor: they
+  follow the bend, the neighbors and splits.
 - The app doesn't use the turns yet: its turn analysis still finds the
   turns on the reference lap.
 - `align` only matches layouts driven in the same direction. A reversed

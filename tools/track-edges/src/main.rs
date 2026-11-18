@@ -631,6 +631,7 @@ fn build(args: &[String]) -> Result<(), String> {
         left: left.clone(),
         right: right.clone(),
         turns: Vec::new(),
+        turns_removed: Vec::new(),
     };
     println!("wrote {}", data::write_layout(&dir, &layout)?.display());
 

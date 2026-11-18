@@ -23,6 +23,9 @@ pub struct Layout {
     pub right: Vec<P>,
     /// The official turns (made with `turns`), in the layout's coordinates
     pub turns: Vec<Value>,
+    /// Apexes of detected turns deleted by hand: `turns` doesn't add them
+    /// again
+    pub turns_removed: Vec<P>,
 }
 
 /// Layout ids: lower-case letters, digits and dashes.
@@ -76,6 +79,7 @@ pub fn read_layout(dir: &Path, id: &str) -> Result<Layout, String> {
         left: points(&doc, "left", &path)?,
         right: points(&doc, "right", &path)?,
         turns: doc["turns"].as_array().cloned().unwrap_or_default(),
+        turns_removed: points(&doc, "turns_removed", &path).unwrap_or_default(),
     })
 }
 
@@ -92,7 +96,7 @@ fn line(out: &mut String, key: &str, p: &[P], last: bool) {
 /// diffs when a layout is driven again).
 pub fn write_layout(dir: &Path, l: &Layout) -> Result<PathBuf, String> {
     let path = layout_path(dir, &l.id);
-    let head = json!({
+    let mut head = json!({
         "format": 1,
         "id": l.id,
         "name": l.name,
@@ -101,6 +105,14 @@ pub fn write_layout(dir: &Path, l: &Layout) -> Result<PathBuf, String> {
         "source": l.source,
         "turns": l.turns,
     });
+    if !l.turns_removed.is_empty() {
+        head["turns_removed"] = json!(
+            l.turns_removed
+                .iter()
+                .map(|p| [round_to(p[0], 2), round_to(p[1], 2)])
+                .collect::<Vec<_>>()
+        );
+    }
     let head = serde_json::to_string_pretty(&head).map_err(|e| e.to_string())?;
     // reopen the object to append the point lists
     let mut out = head.trim_end().trim_end_matches('}').trim_end().to_string();
@@ -167,6 +179,7 @@ mod tests {
             left: vec![[1.0, 2.0], [3.25, -4.5]],
             right: vec![[5.0, 6.0]],
             turns: vec![json!({ "id": "abbey", "name": "Abbey" })],
+            turns_removed: vec![[7.5, -8.25]],
         };
         write_layout(&dir, &l).unwrap();
         let back = read_layout(&dir, "test-gp").unwrap();
@@ -175,6 +188,7 @@ mod tests {
         assert_eq!(back.right, l.right);
         assert_eq!(back.source["game"], "lmu");
         assert_eq!(back.turns, l.turns);
+        assert_eq!(back.turns_removed, l.turns_removed);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

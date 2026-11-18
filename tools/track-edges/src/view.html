@@ -158,6 +158,44 @@
 				border-radius: 4px;
 				padding: 6px 10px;
 			}
+			.turnrow {
+				display: grid;
+				grid-template-columns: 2.4em 1fr 1fr auto auto auto auto;
+				gap: 4px;
+				align-items: center;
+				padding: 3px 4px;
+				border-radius: 4px;
+			}
+			.turnrow.selected {
+				background: #1e3a5f;
+			}
+			.turnrow input,
+			.turnrow select {
+				min-width: 0;
+				background: var(--bg);
+				color: var(--text);
+				border: 1px solid var(--line);
+				border-radius: 4px;
+				padding: 2px 4px;
+				font: inherit;
+			}
+			.turnrow input.bad {
+				border-color: #f87171;
+			}
+			.turnrow button {
+				background: none;
+				border: 0;
+				color: var(--muted);
+				cursor: pointer;
+				font: inherit;
+				padding: 2px 4px;
+			}
+			.turnrow button:hover {
+				color: var(--text);
+			}
+			#turnstatus.error {
+				color: #f87171;
+			}
 			.tools {
 				display: flex;
 				gap: 6px;
@@ -178,6 +216,18 @@
 			<ul id="laps"></ul>
 
 			<h2>Turns</h2>
+			<div class="tools">
+				<button class="btn" id="edit" type="button" aria-pressed="false">Edit turns</button>
+				<button class="btn" id="save" type="button" disabled>Save</button>
+				<button class="btn" id="discard" type="button" disabled>Discard</button>
+			</div>
+			<p id="turnhint" class="muted" hidden>
+				Click on the track to add a turn; inside a turn, it splits that turn. Drag a turn's dot to
+				move its apex, the square on its line to move its sector start. Del deletes the selected
+				turn, ⤓ merges it with the next one. Blue: found by <code>turns</code>, amber: set by hand;
+				a solid line is a sector start set by hand.
+			</p>
+			<p id="turnstatus" class="muted"></p>
 			<ul id="turns"></ul>
 
 			<h2>Places to look at</h2>
@@ -226,6 +276,60 @@
 			const hint = document.getElementById('hint');
 
 			let data = null;
+			// the turns being edited (indices on data.centre = meters along it)
+			let turns = [];
+			// apexes of detected turns deleted in this edit
+			let removed = [];
+			let editing = false;
+			let selected = null;
+			let dirty = false;
+
+			const N = () => data.centre.length;
+			const ahead = (a, b) => (b - a + N()) % N();
+			const apart = (a, b) => Math.min(ahead(a, b), ahead(b, a));
+			function loadTurns() {
+				// orig: where a detected turn was, so deleting it keeps it from coming back
+				turns = data.turns.map((t) => ({ ...t, orig: t.manual ? null : t.apex }));
+				removed = [];
+				selected = null;
+				dirty = false;
+			}
+			/** turn indices in driving order from this game's start line */
+			function ordered() {
+				return turns
+					.map((_, i) => i)
+					.sort((a, b) => ahead(data.start_index, turns[a].apex) - ahead(data.start_index, turns[b].apex));
+			}
+			function numbers() {
+				const m = new Map();
+				ordered().forEach((i, k) => m.set(i, k + 1));
+				return m;
+			}
+			function normalAt(i) {
+				const n = N();
+				const a = data.centre[(i - 3 + n) % n], b = data.centre[(i + 3) % n];
+				const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+				return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l];
+			}
+			/** the sector start; before saving, new and moved turns show a guess */
+			function sectorOf(t) {
+				if (t.sector != null) return { i: t.sector, guess: false };
+				const n = N();
+				return { i: ((t.start ?? t.apex - 15) - 10 + 2 * n) % n, guess: true };
+			}
+			function nearestCentre(x, y) {
+				let best = 0, bd = Infinity;
+				data.centre.forEach(([cx, cy], i) => {
+					const d = (cx - x) ** 2 + (cy - y) ** 2;
+					if (d < bd) {
+						bd = d;
+						best = i;
+					}
+				});
+				return { i: best, d: Math.sqrt(bd) };
+			}
+			const ID = /^[a-z0-9][a-z0-9-]*$/;
+			const idOk = (t) => ID.test(t.id) && turns.filter((u) => u.id === t.id).length === 1;
 			// view: world point at the centre, pixels per metre
 			const view = { x: 0, y: 0, z: 1 };
 			const layers = { track: true, edges: true, turns: true, laps: true, contacts: true, game: true, spots: true, image: true };
@@ -381,34 +485,70 @@
 						ctx.fillRect(sx - 1, sy - 1, 2, 2);
 					}
 				}
-				if (layers.turns) {
+				if (layers.turns && data.centre) {
+					const num = numbers();
 					ctx.font = '600 11px ui-sans-serif, system-ui';
 					ctx.textAlign = 'center';
 					ctx.textBaseline = 'middle';
-					for (const t of data.turns) {
+					turns.forEach((t, i) => {
+						const color = t.manual ? '#fbbf24' : '#60a5fa';
+						const sel = i === selected;
+						// while editing: the stretch of the turn
+						if (editing && t.start != null && t.end != null) {
+							ctx.beginPath();
+							for (let k = 0, j = t.start; k <= ahead(t.start, t.end); k++, j = (j + 1) % N()) {
+								const [sx, sy] = toScreen(...data.centre[j]);
+								if (k) ctx.lineTo(sx, sy);
+								else ctx.moveTo(sx, sy);
+							}
+							ctx.strokeStyle = color;
+							ctx.globalAlpha = sel ? 0.45 : 0.2;
+							ctx.lineWidth = 10;
+							ctx.lineCap = 'round';
+							ctx.stroke();
+							ctx.globalAlpha = 1;
+							ctx.lineCap = 'butt';
+						}
 						// the sector start across the track
-						const [a, b] = t.sector_line.map(([x, y]) => toScreen(x, y));
-						ctx.strokeStyle = '#60a5fa';
-						ctx.lineWidth = 1.5;
-						ctx.setLineDash([5, 4]);
+						const s = sectorOf(t);
+						const p = data.centre[s.i];
+						const nv = normalAt(s.i);
+						const h = (data.centre_width[s.i] ?? 12) / 2 + 1;
+						const a = toScreen(p[0] + nv[0] * h, p[1] + nv[1] * h);
+						const b = toScreen(p[0] - nv[0] * h, p[1] - nv[1] * h);
+						ctx.strokeStyle = color;
+						ctx.lineWidth = sel ? 2.5 : 1.5;
+						ctx.setLineDash(t.sector_manual ? [] : [5, 4]);
+						ctx.globalAlpha = s.guess ? 0.5 : 1;
 						ctx.beginPath();
 						ctx.moveTo(a[0], a[1]);
 						ctx.lineTo(b[0], b[1]);
 						ctx.stroke();
 						ctx.setLineDash([]);
+						ctx.globalAlpha = 1;
+						if (editing) {
+							const [hx, hy] = toScreen(p[0], p[1]);
+							ctx.fillStyle = color;
+							ctx.fillRect(hx - 4, hy - 4, 8, 8);
+						}
 						// the apex and its label
-						const [sx, sy] = toScreen(t.apex[0], t.apex[1]);
-						ctx.fillStyle = '#60a5fa';
+						const [sx, sy] = toScreen(...data.centre[t.apex]);
+						ctx.fillStyle = color;
 						ctx.beginPath();
-						ctx.arc(sx, sy, 3, 0, Math.PI * 2);
+						ctx.arc(sx, sy, sel ? 6 : editing ? 5 : 3, 0, Math.PI * 2);
 						ctx.fill();
-						const label = `T${t.number}` + (view.z > 0.6 ? ` ${t.name || t.id}` : '');
+						if (sel) {
+							ctx.strokeStyle = '#fff';
+							ctx.lineWidth = 2;
+							ctx.stroke();
+						}
+						const label = `T${num.get(i)}` + (view.z > 0.6 ? ` ${t.name || t.id}` : '');
 						const w = ctx.measureText(label).width + 10;
 						ctx.fillStyle = 'rgba(22, 22, 25, 0.85)';
-						ctx.fillRect(sx + 8, sy - 9, w, 18);
-						ctx.fillStyle = '#bfdbfe';
-						ctx.fillText(label, sx + 8 + w / 2, sy);
-					}
+						ctx.fillRect(sx + 9, sy - 9, w, 18);
+						ctx.fillStyle = t.manual ? '#fde68a' : '#bfdbfe';
+						ctx.fillText(label, sx + 9 + w / 2, sy);
+					});
 				}
 				if (layers.spots) {
 					data.spots.forEach((s, i) => {
@@ -469,7 +609,7 @@
 				for (const key of Object.keys(layers)) {
 					if (key === 'game' && data.game_edges.length === 0) continue;
 					if (key === 'contacts' && data.contacts.length === 0) continue;
-					if (key === 'turns' && data.turns.length === 0) continue;
+					if (key === 'turns' && !data.centre) continue;
 					const label = document.createElement('label');
 					label.className = 'row';
 					label.innerHTML = `<input type="checkbox" ${layers[key] ? 'checked' : ''}> ${names[key]}`;
@@ -497,23 +637,9 @@
 					lapsBox.append(li);
 				});
 
-				const turnsBox = document.getElementById('turns');
-				if (data.turns.length === 0) turnsBox.innerHTML = '<li class="muted">None yet: run <code>track-edges turns</code>.</li>';
-				for (const t of data.turns) {
-					const li = document.createElement('li');
-					const b = document.createElement('button');
-					b.className = 'spot';
-					b.type = 'button';
-					b.innerHTML = `<b style="color:#60a5fa">T${t.number}</b>${t.name || '<span class="muted">no name</span>'} <span class="muted">· ${t.id} · ${t.direction}, ${t.min_radius_m} m</span>`;
-					b.onclick = () => {
-						view.x = t.apex[0];
-						view.y = t.apex[1];
-						view.z = Math.max(view.z, 2);
-						draw();
-					};
-					li.append(b);
-					turnsBox.append(li);
-				}
+				loadTurns();
+				renderTurns();
+				updateButtons();
 
 				const spotsBox = document.getElementById('spots');
 				if (data.spots.length === 0) spotsBox.innerHTML = '<li class="muted">Nothing found.</li>';
@@ -533,6 +659,257 @@
 					spotsBox.append(li);
 				});
 			}
+
+			// ----------------------------------------------------- turn editor
+			function status(text, error = false) {
+				const el = document.getElementById('turnstatus');
+				el.textContent = text;
+				el.classList.toggle('error', error);
+			}
+			function updateButtons() {
+				const ok = turns.every(idOk);
+				document.getElementById('save').disabled = !dirty || !ok;
+				document.getElementById('discard').disabled = !dirty;
+				document.getElementById('edit').setAttribute('aria-pressed', String(editing));
+				document.getElementById('turnhint').hidden = !editing;
+				if (dirty && !ok) status('Ids: lower-case letters, digits and dashes, each once.', true);
+				else if (dirty) status('Not saved yet.');
+			}
+			function markDirty() {
+				dirty = true;
+				renderTurns();
+				updateButtons();
+				draw();
+			}
+			function zoomTo(t) {
+				[view.x, view.y] = data.centre[t.apex];
+				view.z = Math.max(view.z, 2);
+			}
+			function renderTurns() {
+				const box = document.getElementById('turns');
+				box.replaceChildren();
+				const num = numbers();
+				if (turns.length === 0) {
+					const li = document.createElement('li');
+					li.className = 'muted';
+					li.textContent = editing ? 'No turns: click on the track to add one.' : 'No turns yet: run track-edges turns.';
+					box.append(li);
+				}
+				for (const i of ordered()) {
+					const t = turns[i];
+					const li = document.createElement('li');
+					if (!editing) {
+						const b = document.createElement('button');
+						b.className = 'spot';
+						b.type = 'button';
+						const no = document.createElement('b');
+						no.style.color = t.manual ? '#fbbf24' : '#60a5fa';
+						no.textContent = `T${num.get(i)}`;
+						const name = document.createElement('span');
+						name.textContent = t.name || 'no name';
+						if (!t.name) name.className = 'muted';
+						const more = document.createElement('span');
+						more.className = 'muted';
+						const r = t.min_radius_m == null ? '' : `, ${t.min_radius_m} m`;
+						more.textContent = ` · ${t.id} · ${t.direction}${r}${t.manual ? ' · by hand' : ''}`;
+						b.append(no, name, more);
+						b.onclick = () => {
+							selected = i;
+							zoomTo(t);
+							draw();
+						};
+						li.append(b);
+					} else {
+						li.className = 'turnrow' + (i === selected ? ' selected' : '');
+						const no = document.createElement('b');
+						no.style.color = t.manual ? '#fbbf24' : '#60a5fa';
+						no.textContent = `T${num.get(i)}`;
+						const id = document.createElement('input');
+						id.value = t.id;
+						id.title = 'Id: stays the same once in use';
+						id.classList.toggle('bad', !idOk(t));
+						id.oninput = () => {
+							t.id = id.value.trim();
+							dirty = true;
+							for (const el of box.querySelectorAll('input.tid')) el.classList.toggle('bad', !idOk(turns[Number(el.dataset.i)]));
+							updateButtons();
+							draw();
+						};
+						id.className = 'tid' + (idOk(t) ? '' : ' bad');
+						id.dataset.i = String(i);
+						const name = document.createElement('input');
+						name.value = t.name;
+						name.placeholder = 'name';
+						name.oninput = () => {
+							t.name = name.value;
+							dirty = true;
+							updateButtons();
+							draw();
+						};
+						const dir = document.createElement('select');
+						for (const d of ['left', 'right']) dir.append(new Option(d, d, false, d === t.direction));
+						dir.onchange = () => {
+							t.direction = dir.value;
+							t.manual = true;
+							markDirty();
+						};
+						const del = document.createElement('button');
+						del.type = 'button';
+						del.textContent = '✕';
+						del.title = 'Delete this turn';
+						del.onclick = () => deleteTurn(i);
+						const merge = document.createElement('button');
+						merge.type = 'button';
+						merge.textContent = '⤓';
+						merge.title = 'Merge with the next turn';
+						merge.onclick = () => mergeTurn(i);
+						const go = document.createElement('button');
+						go.type = 'button';
+						go.textContent = '⌖';
+						go.title = 'Show on the map';
+						go.onclick = () => {
+							selected = i;
+							zoomTo(t);
+							renderTurns();
+							draw();
+						};
+						li.append(no, id, name, dir, go, del, merge);
+					}
+					box.append(li);
+				}
+			}
+			function freeId() {
+				for (let k = 1; ; k++) {
+					const id = `turn-${String(k).padStart(2, '0')}`;
+					if (!turns.some((t) => t.id === id)) return id;
+				}
+			}
+			function addTurn(i) {
+				if (turns.some((t) => apart(t.apex, i) < 5)) return;
+				// inside a turn: that turn is split, its stretch is shared
+				const inside = turns.find((t) => t.start != null && t.end != null && ahead(t.start, i) <= ahead(t.start, t.end));
+				if (inside) inside.manual = true;
+				turns.push({
+					id: freeId(),
+					name: '',
+					direction: data.curvature[i] > 0 ? 'left' : 'right',
+					apex: i,
+					start: null,
+					end: null,
+					sector: null,
+					manual: true,
+					sector_manual: false,
+					min_radius_m: null,
+					orig: null
+				});
+				selected = turns.length - 1;
+				markDirty();
+			}
+			function deleteTurn(i) {
+				const t = turns[i];
+				if (t.orig != null) removed.push(t.orig);
+				turns.splice(i, 1);
+				selected = null;
+				markDirty();
+			}
+			function mergeTurn(i) {
+				const ord = ordered();
+				const j = ord[(ord.indexOf(i) + 1) % ord.length];
+				if (j === undefined || j === i) return;
+				const a = turns[i], b = turns[j];
+				const k = data.curvature;
+				const apex = Math.abs(k[a.apex]) >= Math.abs(k[b.apex]) ? a.apex : b.apex;
+				Object.assign(a, {
+					apex,
+					start: a.start ?? a.apex,
+					end: b.end ?? b.apex,
+					direction: k[apex] > 0 ? 'left' : 'right',
+					name: a.name || b.name,
+					manual: true
+				});
+				turns.splice(j, 1);
+				selected = turns.indexOf(a);
+				markDirty();
+			}
+			/** the apexes before and after turn i in driving order */
+			function neighbours(i) {
+				const ord = ordered();
+				const k = ord.indexOf(i);
+				const prev = turns[ord[(k - 1 + ord.length) % ord.length]];
+				const next = turns[ord[(k + 1) % ord.length]];
+				return { prev: ord.length > 1 ? prev.apex : null, next: ord.length > 1 ? next.apex : null };
+			}
+			function moveApex(i, to) {
+				const t = turns[i];
+				const { prev, next } = neighbours(i);
+				// not onto or past the turns before and after
+				if (prev !== null) {
+					if (to === prev || to === next) return;
+					if (prev !== next && ahead(prev, to) >= ahead(prev, next)) return;
+				}
+				t.apex = to;
+				t.start = null;
+				t.end = null;
+				t.manual = true;
+				t.min_radius_m = null;
+				t.direction = data.curvature[to] > 0 ? 'left' : 'right';
+				if (!t.sector_manual) t.sector = null;
+			}
+			function moveSector(i, to) {
+				const t = turns[i];
+				const { prev } = neighbours(i);
+				// between the apex before and this one
+				if (prev !== null && (ahead(prev, to) === 0 || ahead(prev, to) > ahead(prev, t.apex))) return;
+				t.sector = to;
+				t.sector_manual = true;
+			}
+			document.getElementById('edit').onclick = () => {
+				editing = !editing;
+				if (!editing) selected = null;
+				canvas.classList.toggle('picking', editing);
+				renderTurns();
+				updateButtons();
+				draw();
+			};
+			document.getElementById('discard').onclick = () => {
+				loadTurns();
+				renderTurns();
+				updateButtons();
+				status('');
+				draw();
+			};
+			document.getElementById('save').onclick = async () => {
+				status('Saving …');
+				const body = {
+					turns: turns.map(({ id, name, direction, apex, start, end, sector, manual, sector_manual }) => ({
+						id, name, direction, apex, start, end, sector, manual, sector_manual
+					})),
+					removed
+				};
+				try {
+					const r = await fetch('turns', {
+						method: 'POST',
+						headers: { 'Content-Type': 'application/json' },
+						body: JSON.stringify(body)
+					});
+					const text = await r.text();
+					if (!r.ok) {
+						status(text, true);
+						return;
+					}
+					data = JSON.parse(text);
+					loadTurns();
+					renderTurns();
+					updateButtons();
+					status('Saved into the layout file.');
+					draw();
+				} catch (e) {
+					status('Could not save: ' + e, true);
+				}
+			};
+			window.addEventListener('beforeunload', (e) => {
+				if (dirty) e.preventDefault();
+			});
 
 			// ------------------------------------------------- background image
 			const imgKey = () => `track-edges:${data.layout.id}:${data.track?.track_key ?? 'layout'}:${img.name}`;
@@ -615,6 +992,14 @@
 			}
 			window.addEventListener('keydown', (e) => {
 				if (e.key === 'Escape' && picking) stopPicking();
+				const typing = ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName);
+				if (!editing || typing) return;
+				if (e.key === 'Escape') {
+					selected = null;
+					renderTurns();
+					draw();
+				}
+				if ((e.key === 'Delete' || e.key === 'Backspace') && selected !== null) deleteTurn(selected);
 			});
 			function pick(wx, wy) {
 				const step = picking.step;
@@ -650,8 +1035,24 @@
 					pick(...toWorld(e.offsetX, e.offsetY));
 					return;
 				}
-				drag = { x: e.offsetX, y: e.offsetY, image: moveImage && img.el };
 				canvas.setPointerCapture(e.pointerId);
+				// editing: a turn's dot or sector square under the pointer
+				if (editing && layers.turns) {
+					for (const [i, t] of turns.entries()) {
+						const [ax, ay] = toScreen(...data.centre[t.apex]);
+						const s = data.centre[sectorOf(t).i];
+						const [qx, qy] = toScreen(s[0], s[1]);
+						const kind = Math.hypot(ax - e.offsetX, ay - e.offsetY) < 9 ? 'apex' : Math.hypot(qx - e.offsetX, qy - e.offsetY) < 9 ? 'sector' : null;
+						if (kind) {
+							drag = { kind, i };
+							selected = i;
+							renderTurns();
+							draw();
+							return;
+						}
+					}
+				}
+				drag = { x: e.offsetX, y: e.offsetY, image: moveImage && img.el, moved: 0 };
 				canvas.classList.add('dragging');
 			});
 			canvas.addEventListener('pointermove', (e) => {
@@ -661,6 +1062,15 @@
 					readout.textContent = `x ${wx.toFixed(1)} m · y ${wy.toFixed(1)} m · ${n.d.toFixed(2)} m from the ${n.side} edge`;
 				}
 				if (!drag) return;
+				if (drag.kind) {
+					const to = nearestCentre(wx, wy).i;
+					if (drag.kind === 'apex') moveApex(drag.i, to);
+					else moveSector(drag.i, to);
+					drag.changed = true;
+					draw();
+					return;
+				}
+				drag.moved += Math.abs(e.offsetX - drag.x) + Math.abs(e.offsetY - drag.y);
 				const dx = (e.offsetX - drag.x) / view.z, dy = (e.offsetY - drag.y) / view.z;
 				drag.x = e.offsetX;
 				drag.y = e.offsetY;
@@ -673,7 +1083,20 @@
 				}
 				draw();
 			});
-			canvas.addEventListener('pointerup', () => {
+			canvas.addEventListener('pointerup', (e) => {
+				if (drag?.kind) {
+					if (drag.changed) markDirty();
+				} else if (drag && editing && drag.moved < 4 && !drag.image) {
+					// a click on the track adds a turn there
+					const [wx, wy] = toWorld(e.offsetX, e.offsetY);
+					const c = nearestCentre(wx, wy);
+					if (c.d < (data.centre_width[c.i] ?? 12) / 2 + 4) addTurn(c.i);
+					else {
+						selected = null;
+						renderTurns();
+						draw();
+					}
+				}
 				if (drag?.image) syncImageFields();
 				drag = null;
 				canvas.classList.remove('dragging');

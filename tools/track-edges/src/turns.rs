@@ -18,8 +18,8 @@ use serde_json::json;
 
 use crate::align::Rigid;
 use crate::data::{self, Layout};
-use crate::geom::{Index, P, dist, resample};
-use crate::{LapInfo, files_of, load, required};
+use crate::geom::{Index, P, resample};
+use crate::{LapInfo, Recording, files_of, load, required};
 
 /// A turn needs a radius below this somewhere, metres (as `turns.rs`).
 const TURN_RADIUS_M: f64 = 250.0;
@@ -156,9 +156,8 @@ fn ahead(from: usize, to: usize, n: usize) -> usize {
 /// lifting for it, as the app's turn analysis measures it (`turns.rs`):
 /// the braking that leads to the lap's slowest point in the turn (gaps up to
 /// 5 m, no full throttle between them), and the last moment at full throttle
-/// before that. `None` for a turn
-/// taken flat out: no braking and full throttle from 50 m before the turn to
-/// its end.
+/// before that. `None` for a turn taken flat out: no braking and full
+/// throttle from 50 m before the turn to its end.
 fn braking_before_apex(
     lap: &LapInfo,
     along: &[Option<usize>],
@@ -265,6 +264,323 @@ fn slug_free(id: &str, taken: &[String]) -> String {
         .expect("a free id")
 }
 
+/// Metres between two points of a closed line, either way round.
+pub fn apart(a: usize, b: usize, n: usize) -> usize {
+    ahead(a, b, n).min(ahead(b, a, n))
+}
+
+/// True if `i` lies on the stretch from `from` forward to `to`.
+pub fn within(from: usize, to: usize, i: usize, n: usize) -> bool {
+    ahead(from, i, n) <= ahead(from, to, n)
+}
+
+/// The rotation and shift from a layout's coordinates to a game's (its
+/// entry in games.json).
+pub fn to_game(entry: &serde_json::Value) -> Rigid {
+    Rigid {
+        angle: entry["rotation_deg"].as_f64().unwrap_or(0.0).to_radians(),
+        shift: [
+            entry["shift_m"][0].as_f64().unwrap_or(0.0),
+            entry["shift_m"][1].as_f64().unwrap_or(0.0),
+        ],
+    }
+}
+
+/// The layout's centre line with what the turns need of it.
+pub struct Centre {
+    /// closed, a point every metre, in the layout's coordinates
+    pub points: Vec<P>,
+    /// signed curvature at each point (1/m, + = left-hand)
+    pub k: Vec<f64>,
+    /// `points` with the first point again at the end
+    closed: Vec<P>,
+}
+
+impl Centre {
+    pub fn new(layout: &Layout) -> Self {
+        let points = centre_line(layout);
+        let k = curvature(&points);
+        let mut closed = points.clone();
+        if let Some(&p) = points.first() {
+            closed.push(p);
+        }
+        Self { points, k, closed }
+    }
+
+    pub fn len(&self) -> usize {
+        self.points.len()
+    }
+
+    /// Nearest-point queries (index = metres along the line).
+    pub fn index(&self) -> Index<'_> {
+        Index::new(&self.closed)
+    }
+
+    /// The point of the line nearest to `p` (layout coordinates).
+    pub fn at(&self, ix: &Index<'_>, p: P) -> Option<usize> {
+        ix.nearest(p, 40.0).map(|m| m.seg % self.len())
+    }
+
+    /// The smallest radius from `start` to `end`.
+    pub fn min_radius(&self, start: usize, end: usize) -> f64 {
+        let n = self.len();
+        let mut max = 0.0f64;
+        let mut i = start;
+        loop {
+            max = max.max(self.k[i].abs());
+            if i == end {
+                break;
+            }
+            i = (i + 1) % n;
+        }
+        if max > 0.0 { 1.0 / max } else { f64::INFINITY }
+    }
+
+    /// Where a turn with its apex at `apex` starts and ends: as far as the
+    /// bend goes (radius below 500 m, same direction), at most to the turns
+    /// before and after; 15 m each way on a straight.
+    pub fn extent(
+        &self,
+        apex: usize,
+        prev_apex: Option<usize>,
+        next_apex: Option<usize>,
+    ) -> (usize, usize) {
+        let n = self.len();
+        let edge = 1.0 / EDGE_RADIUS_M;
+        let k0 = self.k[apex];
+        if k0.abs() <= edge {
+            return (
+                (apex + n - MIN_LEN_M as usize) % n,
+                (apex + MIN_LEN_M as usize) % n,
+            );
+        }
+        let same = |i: usize| self.k[i].abs() > edge && (self.k[i] > 0.0) == (k0 > 0.0);
+        let (mut start, mut end) = (apex, apex);
+        for _ in 0..n / 2 {
+            let p = (start + n - 1) % n;
+            if !same(p) || prev_apex == Some(p) {
+                break;
+            }
+            start = p;
+        }
+        for _ in 0..n / 2 {
+            let q = (end + 1) % n;
+            if !same(q) || next_apex == Some(q) {
+                break;
+            }
+            end = q;
+        }
+        (start, end)
+    }
+}
+
+/// A turn as stored: a bend on the centre line with its id and name.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TurnDef {
+    pub id: String,
+    pub name: String,
+    pub bend: Bend,
+    /// Set by hand in the viewer: `turns` keeps it as it is
+    pub manual: bool,
+    /// The sector start, if known (index on the centre line)
+    pub sector: Option<usize>,
+    /// The sector start was set by hand: kept as it is
+    pub sector_manual: bool,
+}
+
+impl TurnDef {
+    /// The stored turns of a layout, on its centre line.
+    pub fn read(layout: &Layout, c: &Centre) -> Vec<Self> {
+        let ix = c.index();
+        let pt = |v: &serde_json::Value| -> Option<P> { Some([v[0].as_f64()?, v[1].as_f64()?]) };
+        let mut out: Vec<Self> = layout
+            .turns
+            .iter()
+            .filter_map(|t| {
+                let at = |k: &str| pt(&t[k]).and_then(|p| c.at(&ix, p));
+                let (start, apex, end) = (at("start")?, at("apex")?, at("end")?);
+                Some(Self {
+                    id: t["id"].as_str()?.to_string(),
+                    name: t["name"].as_str().unwrap_or("").to_string(),
+                    bend: Bend {
+                        left_hand: t["direction"] == "left",
+                        start,
+                        apex,
+                        end,
+                        min_radius_m: c.min_radius(start, end),
+                    },
+                    manual: t["manual"].as_bool().unwrap_or(false),
+                    sector: at("sector_start"),
+                    sector_manual: t["sector_manual"].as_bool().unwrap_or(false),
+                })
+            })
+            .collect();
+        out.sort_by_key(|t| t.bend.apex);
+        out
+    }
+
+    /// The turn as stored in the layout file, with its sector start.
+    pub fn to_json(&self, c: &Centre, sector: usize) -> serde_json::Value {
+        let r = |i: usize| {
+            let p = c.points[i];
+            [data::round_to(p[0], 2), data::round_to(p[1], 2)]
+        };
+        let b = &self.bend;
+        let mut v = json!({
+            "id": self.id,
+            "name": self.name,
+            "direction": if b.left_hand { "left" } else { "right" },
+            "start": r(b.start),
+            "apex": r(b.apex),
+            "end": r(b.end),
+            "sector_start": r(sector),
+            "min_radius_m": if b.min_radius_m.is_finite() {
+                json!(data::round_to(b.min_radius_m, 0))
+            } else {
+                json!(null)
+            },
+        });
+        if self.manual {
+            v["manual"] = json!(true);
+        }
+        if self.sector_manual {
+            v["sector_manual"] = json!(true);
+        }
+        v
+    }
+}
+
+/// Turns (sorted by apex) whose stretches overlap share the part between
+/// their apexes: the boundary is its straightest point.
+pub fn share_overlaps(turns: &mut [TurnDef], c: &Centre) {
+    let (m, n) = (turns.len(), c.len());
+    if m < 2 {
+        return;
+    }
+    for i in 0..m {
+        let j = (i + 1) % m;
+        let (a, b) = (turns[i].bend.clone(), turns[j].bend.clone());
+        let gap = ahead(a.apex, b.apex, n);
+        let overlap = ahead(a.apex, b.start, n) <= ahead(a.apex, a.end, n)
+            || ahead(b.start, b.apex, n) >= gap
+            || ahead(a.apex, a.end, n) >= gap;
+        if !overlap {
+            continue;
+        }
+        let boundary = if gap <= 1 {
+            b.apex
+        } else {
+            (1..gap)
+                .map(|d| (a.apex + d) % n)
+                .min_by(|&x, &y| c.k[x].abs().total_cmp(&c.k[y].abs()))
+                .unwrap_or(b.apex)
+        };
+        turns[i].bend.end = (boundary + n - 1) % n;
+        if boundary == a.apex {
+            turns[i].bend.end = a.apex;
+        }
+        turns[j].bend.start = boundary;
+    }
+}
+
+/// For each turn, the earliest braking or lift for it in metres before its
+/// apex, from the hot laps of the recordings: per recording (one car) the
+/// 75th percentile of its laps, so one stray lap doesn't decide; over the
+/// recordings the earliest. `to_layout` gives a track's transform into the
+/// layout's coordinates (None: not this layout). Also returns how many laps
+/// braked or lifted for each turn, and how many laps were used.
+pub fn earliest_braking(
+    turns: &[TurnDef],
+    c: &Centre,
+    recordings: &[&Recording],
+    to_layout: &dyn Fn(&str) -> Option<Rigid>,
+) -> (Vec<Option<usize>>, Vec<usize>, usize) {
+    let n = c.len();
+    let ix = c.index();
+    let bends: Vec<Bend> = turns.iter().map(|t| t.bend.clone()).collect();
+    let mut earliest: Vec<Option<usize>> = vec![None; bends.len()];
+    let mut braked: Vec<usize> = vec![0; bends.len()];
+    let mut used = 0;
+    if bends.is_empty() {
+        return (earliest, braked, used);
+    }
+    for r in recordings {
+        let mut per_turn: Vec<Vec<usize>> = vec![Vec::new(); bends.len()];
+        for l in hot_laps(&r.laps) {
+            let Some(t) = to_layout(&r.sessions[l.session].track_key) else {
+                continue;
+            };
+            let along: Vec<Option<usize>> = l
+                .pos
+                .iter()
+                .map(|&p| ix.nearest(t.apply(p), 30.0).map(|m| m.seg % n))
+                .collect();
+            if along.iter().filter(|a| a.is_some()).count() < l.pos.len() * 9 / 10 {
+                continue;
+            }
+            used += 1;
+            for (i, d) in braking_before_apex(l, &along, &bends, n)
+                .into_iter()
+                .enumerate()
+            {
+                if let Some(d) = d {
+                    braked[i] += 1;
+                    per_turn[i].push(d);
+                }
+            }
+        }
+        for (i, mut ds) in per_turn.into_iter().enumerate() {
+            if ds.is_empty() {
+                continue;
+            }
+            ds.sort_unstable();
+            let d = ds[(ds.len() - 1) * 3 / 4];
+            earliest[i] = Some(earliest[i].map_or(d, |e: usize| e.max(d)));
+        }
+    }
+    (earliest, braked, used)
+}
+
+/// Where a turn's sector starts: 10 m before the earliest braking or lift
+/// (or before the turn starts, if that is earlier), not before the apex of
+/// the turn before. Returns the index and the metres before the apex.
+pub fn sector_start(
+    b: &Bend,
+    prev_apex: usize,
+    earliest: Option<usize>,
+    n: usize,
+) -> (usize, usize) {
+    let to_start = ahead(b.start, b.apex, n);
+    let before = earliest.unwrap_or(0).max(to_start) + APPROACH_MARGIN_M;
+    let before = before.min(ahead(prev_apex, b.apex, n).saturating_sub(1));
+    ((b.apex + n - before) % n, before)
+}
+
+/// The sector starts of all turns (sorted by apex): set by hand ones and
+/// stored ones that still lie between the turn and the one before are kept
+/// unless `recompute`; the others come from `earliest`.
+pub fn sector_starts(
+    turns: &[TurnDef],
+    earliest: &[Option<usize>],
+    n: usize,
+    recompute: bool,
+) -> Vec<(usize, usize)> {
+    turns
+        .iter()
+        .enumerate()
+        .map(|(i, t)| {
+            let prev_apex = turns[(i + turns.len() - 1) % turns.len()].bend.apex;
+            let fits = |s: usize| s != prev_apex && within(prev_apex, t.bend.apex, s, n);
+            match t.sector {
+                Some(s) if fits(s) && (t.sector_manual || !recompute) => {
+                    (s, ahead(s, t.bend.apex, n))
+                }
+                _ => sector_start(&t.bend, prev_apex, earliest[i], n),
+            }
+        })
+        .collect()
+}
+
 pub fn turns(args: &[String]) -> Result<(), String> {
     let id: String = required(args, "--layout")?;
     data::check_id(&id)?;
@@ -276,146 +592,131 @@ pub fn turns(args: &[String]) -> Result<(), String> {
         return Err("give the recordings to take the braking points from".into());
     }
 
-    let centre = centre_line(&layout);
-    let n = centre.len();
-    let k = curvature(&centre);
-    let mut bends = find_bends(&k);
-    // in the order of the layout (from its start line)
-    bends.sort_by_key(|b| b.apex);
-    if bends.is_empty() {
+    let c = Centre::new(&layout);
+    let n = c.len();
+    let ix = c.index();
+    let old = TurnDef::read(&layout, &c);
+    let manual: Vec<TurnDef> = old.iter().filter(|t| t.manual).cloned().collect();
+    let removed: Vec<usize> = layout
+        .turns_removed
+        .iter()
+        .filter_map(|&p| c.at(&ix, p))
+        .collect();
+
+    // detected turns, except where turns were set or deleted by hand
+    let mut detected: Vec<Bend> = find_bends(&c.k)
+        .into_iter()
+        .filter(|b| {
+            !manual.iter().any(|m| {
+                within(m.bend.start, m.bend.end, b.apex, n)
+                    || apart(m.bend.apex, b.apex, n) < SAME_TURN_M as usize
+            }) && !removed
+                .iter()
+                .any(|&r| apart(r, b.apex, n) < SAME_TURN_M as usize)
+        })
+        .collect();
+    // … and not overlapping a turn set by hand
+    for b in &mut detected {
+        for m in &manual {
+            if within(m.bend.start, m.bend.end, b.start, n) {
+                b.start = (m.bend.end + 1) % n;
+            }
+            if within(m.bend.start, m.bend.end, b.end, n) {
+                b.end = (m.bend.start + n - 1) % n;
+            }
+        }
+    }
+
+    // keep the ids and names of detected turns found again
+    let auto_old: Vec<&TurnDef> = old.iter().filter(|t| !t.manual).collect();
+    let mut matched = vec![false; auto_old.len()];
+    let mut taken: Vec<String> = manual.iter().map(|t| t.id.clone()).collect();
+    let mut all: Vec<TurnDef> = manual.clone();
+    detected.sort_by_key(|b| b.apex);
+    for (k, b) in detected.into_iter().enumerate() {
+        let found = auto_old
+            .iter()
+            .enumerate()
+            .filter(|(i, o)| !matched[*i] && apart(o.bend.apex, b.apex, n) < SAME_TURN_M as usize)
+            .min_by_key(|(_, o)| apart(o.bend.apex, b.apex, n));
+        let (tid, name, sector) = match found {
+            Some((i, o)) => {
+                matched[i] = true;
+                (
+                    o.id.clone(),
+                    o.name.clone(),
+                    o.sector.filter(|_| o.sector_manual),
+                )
+            }
+            None => (
+                slug_free(&format!("turn-{:02}", k + 1), &taken),
+                String::new(),
+                None,
+            ),
+        };
+        let sector_manual = sector.is_some();
+        taken.push(tid.clone());
+        all.push(TurnDef {
+            id: tid,
+            name,
+            bend: b,
+            manual: false,
+            sector,
+            sector_manual,
+        });
+    }
+    all.sort_by_key(|t| t.bend.apex);
+    if all.is_empty() {
         return Err("no turns found".into());
     }
-    let mut closed = centre.clone();
-    closed.push(centre[0]);
-    let ci = Index::new(&closed);
 
-    // the earliest braking for each turn, in metres before its apex: per
-    // recording (one car) the 75th percentile of its laps, so one stray lap
-    // doesn't decide; over the recordings the earliest
-    let mut earliest: Vec<Option<usize>> = vec![None; bends.len()];
-    let mut braked: Vec<usize> = vec![0; bends.len()];
-    let mut used = 0;
+    let mut recordings = Vec::new();
     for file in files {
-        let r = load(vec![file.clone()])?;
-        let mut per_turn: Vec<Vec<usize>> = vec![Vec::new(); bends.len()];
-        for l in hot_laps(&r.laps) {
-            let key = &r.sessions[l.session].track_key;
-            let Some(entry) = games.get(key).filter(|e| e["layout"] == id.as_str()) else {
-                continue;
-            };
-            let to_layout = Rigid {
-                angle: entry["rotation_deg"].as_f64().unwrap_or(0.0).to_radians(),
-                shift: [
-                    entry["shift_m"][0].as_f64().unwrap_or(0.0),
-                    entry["shift_m"][1].as_f64().unwrap_or(0.0),
-                ],
-            }
-            .inverse();
-            let along: Vec<Option<usize>> = l
-                .pos
-                .iter()
-                .map(|&p| ci.nearest(to_layout.apply(p), 30.0).map(|m| m.seg % n))
-                .collect();
-            if along.iter().filter(|a| a.is_some()).count() < l.pos.len() * 9 / 10 {
-                continue;
-            }
-            used += 1;
-            for (t, d) in braking_before_apex(l, &along, &bends, n)
-                .into_iter()
-                .enumerate()
-            {
-                if let Some(d) = d {
-                    braked[t] += 1;
-                    per_turn[t].push(d);
-                }
-            }
-        }
-        for (t, mut ds) in per_turn.into_iter().enumerate() {
-            if ds.is_empty() {
-                continue;
-            }
-            ds.sort_unstable();
-            let d = ds[(ds.len() - 1) * 3 / 4];
-            earliest[t] = Some(earliest[t].map_or(d, |e: usize| e.max(d)));
-        }
+        recordings.push(load(vec![file])?);
     }
+    let to_layout = |key: &str| {
+        games
+            .get(key)
+            .filter(|e| e["layout"] == id.as_str())
+            .map(|e| to_game(e).inverse())
+    };
+    let refs: Vec<&Recording> = recordings.iter().collect();
+    let (earliest, braked, used) = earliest_braking(&all, &c, &refs, &to_layout);
     if used == 0 {
         return Err(format!(
             "no hot lap in the recordings is on a track mapped to layout {id}"
         ));
     }
+    let sectors = sector_starts(&all, &earliest, n, true);
 
-    // keep the ids and names of turns found again
-    let old: Vec<(P, String, String)> = layout
-        .turns
-        .iter()
-        .filter_map(|t| {
-            Some((
-                [t["apex"][0].as_f64()?, t["apex"][1].as_f64()?],
-                t["id"].as_str()?.to_string(),
-                t["name"].as_str().unwrap_or("").to_string(),
-            ))
-        })
-        .collect();
-    let mut matched = vec![false; old.len()];
-    let mut taken: Vec<String> = Vec::new();
-    let mut out = Vec::new();
-    println!("{} turns from {used} hot laps:", bends.len());
+    println!("{} turns from {used} hot laps:", all.len());
     println!("     along  id               name                  dir    radius  sector starts");
-    for (t, b) in bends.iter().enumerate() {
-        let prev_apex = bends[(t + bends.len() - 1) % bends.len()].apex;
-        let to_start = ahead(b.start, b.apex, n);
-        let before = earliest[t].unwrap_or(0).max(to_start) + APPROACH_MARGIN_M;
-        let before = before.min(ahead(prev_apex, b.apex, n).saturating_sub(1));
-        let sector_start = (b.apex + n - before) % n;
-
-        let apex = centre[b.apex];
-        let found = old
-            .iter()
-            .enumerate()
-            .filter(|(i, o)| !matched[*i] && dist(o.0, apex) < SAME_TURN_M)
-            .min_by(|a, b| dist(a.1.0, apex).total_cmp(&dist(b.1.0, apex)));
-        let (tid, name) = match found {
-            Some((i, o)) => {
-                matched[i] = true;
-                (o.1.clone(), o.2.clone())
-            }
-            None => (
-                slug_free(&format!("turn-{:02}", t + 1), &taken),
-                String::new(),
-            ),
-        };
-        taken.push(tid.clone());
-        let flat = braked[t] == 0;
+    let mut out = Vec::new();
+    for (i, t) in all.iter().enumerate() {
+        let b = &t.bend;
+        let (sector, before) = sectors[i];
         println!(
-            "  {:>6} m  {:<16} {:<20}  {:<5} {:>5.0} m  {} m before the apex{}",
+            "  {:>6} m  {:<16} {:<20}  {:<5} {:>5.0} m  {} m before the apex{}{}",
             b.apex,
-            tid,
-            name,
+            t.id,
+            t.name,
             if b.left_hand { "left" } else { "right" },
             b.min_radius_m,
             before,
-            if flat {
+            if t.sector_manual {
+                " (set by hand)".to_string()
+            } else if braked[i] == 0 {
                 " (no lap braked or lifted: flat out)".to_string()
             } else {
-                format!(" ({} of {used} laps braked or lifted)", braked[t])
-            }
+                format!(" ({} of {used} laps braked or lifted)", braked[i])
+            },
+            if t.manual { ", turn set by hand" } else { "" }
         );
-        let r = |p: P| [data::round_to(p[0], 2), data::round_to(p[1], 2)];
-        out.push(json!({
-            "id": tid,
-            "name": name,
-            "direction": if b.left_hand { "left" } else { "right" },
-            "start": r(centre[b.start]),
-            "apex": r(apex),
-            "end": r(centre[b.end]),
-            "sector_start": r(centre[sector_start]),
-            "min_radius_m": data::round_to(b.min_radius_m, 0),
-        }));
+        out.push(t.to_json(&c, sector));
     }
-    for (i, o) in old.iter().enumerate() {
+    for (i, o) in auto_old.iter().enumerate() {
         if !matched[i] {
-            println!("removed: {} {} (not found again)", o.1, o.2);
+            println!("removed: {} {} (not found again)", o.id, o.name);
         }
     }
     layout.turns = out;
@@ -455,6 +756,80 @@ mod tests {
             assert!(b.left_hand);
             assert!((b.min_radius_m - 50.0).abs() < 10.0, "{b:?}");
         }
+    }
+
+    /// A centre line of 400 m with the given curvature (the points don't
+    /// matter for these tests).
+    fn centre(k: Vec<f64>) -> Centre {
+        let points: Vec<P> = (0..k.len()).map(|i| [i as f64, 0.0]).collect();
+        let mut closed = points.clone();
+        closed.push(points[0]);
+        Centre { points, k, closed }
+    }
+
+    fn turn(id: &str, start: usize, apex: usize, end: usize) -> TurnDef {
+        TurnDef {
+            id: id.into(),
+            name: String::new(),
+            bend: Bend {
+                left_hand: true,
+                start,
+                apex,
+                end,
+                min_radius_m: 50.0,
+            },
+            manual: false,
+            sector: None,
+            sector_manual: false,
+        }
+    }
+
+    #[test]
+    fn extent_follows_the_bend() {
+        // a left-hander from 90 to 110 m
+        let k: Vec<f64> = (0..400)
+            .map(|i| if (90..=110).contains(&i) { 0.02 } else { 0.0 })
+            .collect();
+        let c = centre(k);
+        assert_eq!(c.extent(100, None, None), (90, 110));
+        // not past the next turn's apex
+        assert_eq!(c.extent(100, None, Some(105)), (90, 104));
+        // on a straight: 15 m each way
+        assert_eq!(c.extent(300, None, None), (285, 315));
+    }
+
+    #[test]
+    fn overlapping_turns_share_at_the_straightest_point() {
+        // two apexes at 50 and 70 m, straightest in between at 62 m
+        let k: Vec<f64> = (0..400)
+            .map(|i| match i {
+                62 => 0.001,
+                40..=90 => 0.02,
+                _ => 0.0,
+            })
+            .collect();
+        let c = centre(k);
+        let mut t = vec![turn("a", 40, 50, 80), turn("b", 45, 70, 90)];
+        share_overlaps(&mut t, &c);
+        assert_eq!((t[0].bend.start, t[0].bend.end), (40, 61));
+        assert_eq!((t[1].bend.start, t[1].bend.end), (62, 90));
+    }
+
+    #[test]
+    fn sector_starts_keep_the_ones_set_by_hand() {
+        let mut a = turn("a", 90, 100, 110);
+        a.sector = Some(60);
+        a.sector_manual = true;
+        let mut b = turn("b", 290, 300, 310);
+        b.sector = Some(250);
+        let t = vec![a, b];
+        // braking 40 m before a, 80 m before b
+        let earliest = [Some(40), Some(80)];
+        let s = sector_starts(&t, &earliest, 400, true);
+        assert_eq!(s[0], (60, 40)); // set by hand
+        assert_eq!(s[1], (210, 90)); // 80 m + 10 m before the apex
+        // without recomputing, a stored one is kept
+        assert_eq!(sector_starts(&t, &earliest, 400, false)[1], (250, 50));
     }
 
     #[test]

@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 The Stintory Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! `view`: a read-only page on 127.0.0.1 with a layout, the laps of some
-//! recordings, where wheels went off the tarmac, the game's own edge (LMU)
-//! and places that look wrong. A background image can be loaded in the page
-//! for reference; it stays in the browser.
+//! `view`: a page on 127.0.0.1 with a layout, the laps of some recordings,
+//! where wheels went off the tarmac, the game's own edge (LMU) and places
+//! that look wrong. The turns can be edited there and saved into the layout
+//! file. A background image can be loaded in the page for reference; it
+//! stays in the browser.
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
@@ -14,6 +15,9 @@ use serde_json::{Value, json};
 use crate::align::Rigid;
 use crate::data::{self, Layout};
 use crate::geom::{Index, P, dist, left_normal, percentile, resample, tangents};
+use crate::turns::{
+    Bend, Centre, TurnDef, earliest_braking, sector_starts, share_overlaps, to_game,
+};
 use crate::{LapInfo, Recording, arg, files_of, flags, load, required};
 
 const PAGE: &str = include_str!("view.html");
@@ -145,13 +149,7 @@ fn collect(
             angle: 0.0,
             shift: [0.0, 0.0],
         },
-        |(_, e)| Rigid {
-            angle: e["rotation_deg"].as_f64().unwrap_or(0.0).to_radians(),
-            shift: [
-                e["shift_m"][0].as_f64().unwrap_or(0.0),
-                e["shift_m"][1].as_f64().unwrap_or(0.0),
-            ],
-        },
+        |(_, e)| to_game(e),
     );
     let left: Vec<P> = layout.left.iter().map(|&p| to_game.apply(p)).collect();
     let right: Vec<P> = layout.right.iter().map(|&p| to_game.apply(p)).collect();
@@ -369,9 +367,15 @@ fn collect(
 
     spots.sort_by(|a, b| a.along_m.total_cmp(&b.along_m));
 
-    // the turns in this game's coordinates, numbered from its start line
-    // (a full lap's first point; without recordings the layout's)
-    let start = r
+    // the centre line in this game's coordinates, the turns on it (indices
+    // = metres along it) and where this game's lap starts on it (a full
+    // lap's first point; without recordings the layout's start)
+    let c = Centre::new(layout);
+    let centre: Vec<P> = c.points.iter().map(|&p| to_game.apply(p)).collect();
+    let mut closed = centre.clone();
+    closed.push(centre[0]);
+    let gi = Index::new(&closed);
+    let lap_start = r
         .zip(track)
         .and_then(|(r, (k, _))| {
             r.laps
@@ -379,41 +383,40 @@ fn collect(
                 .find(|l| !l.flags.out_lap && r.sessions[l.session].track_key == k)
                 .and_then(|l| l.pos.first().copied())
         })
-        .unwrap_or(left[0]);
-    let start_i = li.nearest(start, 80.0).map_or(0, |m| m.seg);
-    let point = |v: &Value| -> Option<P> { Some(to_game.apply([v[0].as_f64()?, v[1].as_f64()?])) };
-    let mut turns: Vec<(usize, Value)> = layout
-        .turns
+        .unwrap_or(centre[0]);
+    let start_index = gi.nearest(lap_start, 80.0).map_or(0, |m| m.seg % c.len());
+    let centre_width: Vec<f64> = centre
         .iter()
-        .filter_map(|t| {
-            let apex = point(&t["apex"])?;
-            let sector = point(&t["sector_start"])?;
-            let at = li.nearest(apex, 80.0)?.seg;
-            // the sector start as a line across the track
-            let a = li.nearest(sector, 80.0)?.point;
-            let b = ri.nearest(sector, 80.0)?.point;
-            Some((
-                (at + left.len() - start_i) % left.len(),
-                json!({
-                    "id": t["id"],
-                    "name": t["name"],
-                    "direction": t["direction"],
-                    "min_radius_m": t["min_radius_m"],
-                    "apex": round2(apex),
-                    "start": point(&t["start"]).map(round2),
-                    "end": point(&t["end"]).map(round2),
-                    "sector_line": [round2(a), round2(b)],
-                }),
-            ))
+        .map(|&p| match (li.nearest(p, 40.0), ri.nearest(p, 40.0)) {
+            (Some(a), Some(b)) => data::round_to(dist(a.point, b.point), 1),
+            _ => 12.0,
         })
         .collect();
-    turns.sort_by_key(|t| t.0);
-    let turns: Vec<Value> = turns
-        .into_iter()
-        .enumerate()
-        .map(|(k, (_, mut t))| {
-            t["number"] = json!(k + 1);
-            t
+    let ix = c.index();
+    let removed: Vec<usize> = layout
+        .turns_removed
+        .iter()
+        .filter_map(|&p| c.at(&ix, p))
+        .collect();
+    let turns: Vec<Value> = TurnDef::read(layout, &c)
+        .iter()
+        .map(|t| {
+            json!({
+                "id": t.id,
+                "name": t.name,
+                "direction": if t.bend.left_hand { "left" } else { "right" },
+                "start": t.bend.start,
+                "apex": t.bend.apex,
+                "end": t.bend.end,
+                "sector": t.sector,
+                "manual": t.manual,
+                "sector_manual": t.sector_manual,
+                "min_radius_m": if t.bend.min_radius_m.is_finite() {
+                    json!(data::round_to(t.bend.min_radius_m, 0))
+                } else {
+                    json!(null)
+                },
+            })
         })
         .collect();
 
@@ -442,7 +445,12 @@ fn collect(
         "laps": laps_json,
         "contacts": contacts_json,
         "game_edges": game_edges_json,
+        "centre": line(&centre),
+        "curvature": c.k.iter().map(|&k| data::round_to(k, 6)).collect::<Vec<_>>(),
+        "centre_width": centre_width,
+        "start_index": start_index,
         "turns": turns,
+        "turns_removed": removed,
         "spots": spots.iter().map(|s| json!({
             "kind": s.kind,
             "at": round2(s.at),
@@ -452,29 +460,187 @@ fn collect(
     })
 }
 
-/// Answers GET / (the page) and GET /data.json until stopped.
-fn serve(port: u16, data: &str) -> Result<(), String> {
+/// Saves the turns sent by the page (indices on the centre line) into the
+/// layout file. New and moved turns get their extent from the bend, and
+/// their sector start from the braking in the viewer's recordings.
+fn save(
+    layout: &mut Layout,
+    dir: &std::path::Path,
+    body: &str,
+    r: Option<&Recording>,
+    track: Option<(&str, &Value)>,
+) -> Result<(), String> {
+    let v: Value = serde_json::from_str(body).map_err(|e| format!("bad request: {e}"))?;
+    let c = Centre::new(layout);
+    let n = c.len();
+    let index = |x: &Value| -> Result<Option<usize>, String> {
+        if x.is_null() {
+            return Ok(None);
+        }
+        x.as_u64()
+            .map(|i| i as usize)
+            .filter(|&i| i < n)
+            .map(Some)
+            .ok_or_else(|| format!("bad position {x}"))
+    };
+    let mut defs: Vec<(TurnDef, bool)> = Vec::new();
+    for t in v["turns"].as_array().ok_or("no turns")? {
+        let id = t["id"].as_str().unwrap_or("").to_string();
+        data::check_id(&id).map_err(|_| {
+            format!("turn id {id:?}: use lower-case letters, digits and dashes (e.g. copse)")
+        })?;
+        if defs.iter().any(|(d, _)| d.id == id) {
+            return Err(format!("the id {id} is used twice"));
+        }
+        let apex = index(&t["apex"])?.ok_or("a turn without an apex")?;
+        let (start, end) = (index(&t["start"])?, index(&t["end"])?);
+        let left_hand = match t["direction"].as_str() {
+            Some("left") => true,
+            Some("right") => false,
+            _ => c.k[apex] > 0.0,
+        };
+        defs.push((
+            TurnDef {
+                id,
+                name: t["name"].as_str().unwrap_or("").trim().to_string(),
+                bend: Bend {
+                    left_hand,
+                    start: start.unwrap_or(apex),
+                    apex,
+                    end: end.unwrap_or(apex),
+                    min_radius_m: 0.0,
+                },
+                manual: t["manual"].as_bool().unwrap_or(false),
+                sector: index(&t["sector"])?,
+                sector_manual: t["sector_manual"].as_bool().unwrap_or(false),
+            },
+            start.is_none() || end.is_none(),
+        ));
+    }
+    defs.sort_by_key(|(d, _)| d.bend.apex);
+    // the extent of new and moved turns, up to their neighbours
+    let m = defs.len();
+    for i in 0..m {
+        if defs[i].1 {
+            let prev = (m > 1).then(|| defs[(i + m - 1) % m].0.bend.apex);
+            let next = (m > 1).then(|| defs[(i + 1) % m].0.bend.apex);
+            let (s, e) = c.extent(defs[i].0.bend.apex, prev, next);
+            defs[i].0.bend.start = s;
+            defs[i].0.bend.end = e;
+        }
+    }
+    let mut turns: Vec<TurnDef> = defs.into_iter().map(|(d, _)| d).collect();
+    share_overlaps(&mut turns, &c);
+    for t in &mut turns {
+        t.bend.min_radius_m = c.min_radius(t.bend.start, t.bend.end);
+    }
+    let earliest = match (r, track) {
+        (Some(r), Some((key, entry))) => {
+            let t = to_game(entry).inverse();
+            earliest_braking(&turns, &c, &[r], &|k: &str| (k == key).then_some(t)).0
+        }
+        _ => vec![None; turns.len()],
+    };
+    let sectors = sector_starts(&turns, &earliest, n, false);
+    layout.turns = turns
+        .iter()
+        .zip(&sectors)
+        .map(|(t, (s, _))| t.to_json(&c, *s))
+        .collect();
+    // deleted detected turns: `turns` doesn't add them again
+    for x in v["removed"].as_array().map(Vec::as_slice).unwrap_or(&[]) {
+        if let Some(i) = index(x)? {
+            let p = c.points[i];
+            if !layout.turns_removed.iter().any(|&q| dist(q, p) < 30.0) {
+                layout.turns_removed.push(p);
+            }
+        }
+    }
+    data::write_layout(dir, layout)?;
+    Ok(())
+}
+
+/// A request: method, path, the headers needed and the body.
+struct Request {
+    method: String,
+    path: String,
+    host: String,
+    origin: Option<String>,
+    json: bool,
+    body: String,
+}
+
+fn read_request(stream: &std::net::TcpStream) -> Option<Request> {
+    let mut reader = BufReader::new(stream);
+    let mut line = String::new();
+    reader.read_line(&mut line).ok()?;
+    let mut parts = line.split_whitespace();
+    let method = parts.next()?.to_string();
+    let path = parts.next()?.to_string();
+    let (mut host, mut origin, mut json, mut length) = (String::new(), None, false, 0usize);
+    loop {
+        let mut h = String::new();
+        if reader.read_line(&mut h).ok()? <= 2 {
+            break;
+        }
+        let Some((k, v)) = h.split_once(':') else {
+            continue;
+        };
+        let v = v.trim().to_string();
+        match k.trim().to_ascii_lowercase().as_str() {
+            "host" => host = v,
+            "origin" => origin = Some(v),
+            "content-type" => json = v.starts_with("application/json"),
+            "content-length" => length = v.parse().unwrap_or(0),
+            _ => {}
+        }
+    }
+    if length > 16 << 20 {
+        return None;
+    }
+    let mut body = vec![0; length];
+    std::io::Read::read_exact(&mut reader, &mut body).ok()?;
+    Some(Request {
+        method,
+        path,
+        host,
+        origin,
+        json,
+        body: String::from_utf8(body).ok()?,
+    })
+}
+
+/// Serves the page until stopped: GET / and /data.json, POST /turns. Only
+/// for this computer: the Host must be this address, and a POST must be
+/// JSON (other web pages can't send that without asking) from this page.
+fn serve(
+    port: u16,
+    mut handle: impl FnMut(&str, &str, &str) -> (&'static str, &'static str, String),
+) -> Result<(), String> {
     let listener =
         TcpListener::bind(("127.0.0.1", port)).map_err(|e| format!("127.0.0.1:{port}: {e}"))?;
     let addr = listener.local_addr().map_err(|e| e.to_string())?;
+    let hosts = [addr.to_string(), format!("localhost:{}", addr.port())];
     println!("open http://{addr}/ (Ctrl+C to stop)");
     for stream in listener.incoming() {
         let Ok(mut stream) = stream else { continue };
-        let mut reader = BufReader::new(&stream);
-        let mut request = String::new();
-        if reader.read_line(&mut request).is_err() {
+        let Some(req) = read_request(&stream) else {
             continue;
-        }
-        // the rest of the header
-        let mut header = String::new();
-        while reader.read_line(&mut header).is_ok_and(|n| n > 2) {
-            header.clear();
-        }
-        let path = request.split_whitespace().nth(1).unwrap_or("/");
-        let (status, kind, body) = match path {
-            "/" => ("200 OK", "text/html; charset=utf-8", PAGE),
-            "/data.json" => ("200 OK", "application/json", data),
-            _ => ("404 Not Found", "text/plain", "not found"),
+        };
+        let own_origin = req
+            .origin
+            .as_deref()
+            .is_none_or(|o| hosts.iter().any(|h| o == format!("http://{h}")));
+        let (status, kind, body) = if !hosts.contains(&req.host) {
+            ("403 Forbidden", "text/plain", "wrong host".to_string())
+        } else if req.method == "POST" && !(req.json && own_origin) {
+            (
+                "403 Forbidden",
+                "text/plain",
+                "not from this page".to_string(),
+            )
+        } else {
+            handle(&req.method, &req.path, &req.body)
         };
         let _ = write!(
             stream,
@@ -486,11 +652,24 @@ fn serve(port: u16, data: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn print_spots(data: &Value) {
+    if let Some(spots) = data["spots"].as_array() {
+        println!("{} places to look at", spots.len());
+        for s in spots {
+            println!(
+                "  {:>5} m  {}",
+                s["along_m"].as_f64().unwrap_or(0.0),
+                s["text"].as_str().unwrap_or("")
+            );
+        }
+    }
+}
+
 pub fn view(args: &[String]) -> Result<(), String> {
     let id: String = required(args, "--layout")?;
     data::check_id(&id)?;
     let dir = crate::data_dir(args)?;
-    let layout = data::read_layout(&dir, &id)?;
+    let mut layout = data::read_layout(&dir, &id)?;
     let half: f64 = arg(args, "--half-width")?.unwrap_or(1.0);
     let port: u16 = arg(args, "--port")?.unwrap_or(8642);
     let files = files_of(args);
@@ -522,17 +701,21 @@ pub fn view(args: &[String]) -> Result<(), String> {
     };
     let entry = track.and_then(|k| games.get(k).map(|e| (k, e)));
     let data = collect(&layout, r.as_ref(), entry, half);
-    if let Some(spots) = data["spots"].as_array() {
-        println!("{} places to look at", spots.len());
-        for s in spots {
-            println!(
-                "  {:>5} m  {}",
-                s["along_m"].as_f64().unwrap_or(0.0),
-                s["text"].as_str().unwrap_or("")
-            );
-        }
-    }
-    serve(port, &data.to_string())
+    print_spots(&data);
+    let mut data = data.to_string();
+    serve(port, |method, path, body| match (method, path) {
+        ("GET", "/") => ("200 OK", "text/html; charset=utf-8", PAGE.to_string()),
+        ("GET", "/data.json") => ("200 OK", "application/json", data.clone()),
+        ("POST", "/turns") => match save(&mut layout, &dir, body, r.as_ref(), entry) {
+            Ok(()) => {
+                println!("saved the turns of {id}");
+                data = collect(&layout, r.as_ref(), entry, half).to_string();
+                ("200 OK", "application/json", data.clone())
+            }
+            Err(e) => ("400 Bad Request", "text/plain; charset=utf-8", e),
+        },
+        _ => ("404 Not Found", "text/plain", "not found".to_string()),
+    })
 }
 
 #[cfg(test)]
