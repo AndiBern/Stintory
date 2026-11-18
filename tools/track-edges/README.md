@@ -10,6 +10,10 @@ folder [`assets/tracks/`](../../assets/tracks/):
 - `games.json`: for each game's track, the layout it uses and the rotation
   and shift from the layout's coordinates to the game's
 
+The compare map draws the track between the two edges under the laps
+(`web/src/lib/charts/track-edges.ts`). The web UI imports the files when it's
+built, so new data needs a new build of the app and the server.
+
 No game sends its track edges in a form we can ship, and open data doesn't
 fit the games well enough. TUM's racetrack database, aligned to recorded
 laps, was 0.7–2.6 m off LMU's own edges (median) and up to 5 m in chicanes.
@@ -293,4 +297,3 @@ in). `source` has the same fields as in a layout; a lap that wasn't used is
   line and its warning show that.
 - `align` only matches layouts driven in the same direction. A reversed
   layout stops with "runs the other way round".
-- The app doesn't read `assets/tracks/` yet.

@@ -160,8 +160,9 @@ pub async fn compare_laps(
         .map_err(Into::into)
 }
 
-/// A lap to compare: metadata, telemetry and who drove it (if not the user).
-pub(crate) type ComparisonLap = (Lap, LapTelemetry, Option<String>);
+/// A lap to compare: metadata, telemetry, who drove it (if not the user)
+/// and its session's track key.
+pub(crate) type ComparisonLap = (Lap, LapTelemetry, Option<String>, String);
 
 /// Loads laps for a comparison.
 pub(crate) fn comparison_laps(
@@ -171,12 +172,13 @@ pub(crate) fn comparison_laps(
     ids.into_iter()
         .map(|id| {
             let lap = store.lap(id)?;
-            let driver = match store.session(lap.session_id)?.origin {
+            let session = store.session(lap.session_id)?;
+            let driver = match session.origin {
                 Origin::Own => None,
                 Origin::Imported { driver_name } => driver_name,
                 Origin::Synced { owner, .. } => Some(owner),
             };
-            Ok((lap, store.lap_telemetry(id)?, driver))
+            Ok((lap, store.lap_telemetry(id)?, driver, session.track_key))
         })
         .collect()
 }
@@ -186,10 +188,11 @@ pub(crate) fn compare_loaded(
     laps: &[ComparisonLap],
     step_m: f32,
 ) -> Result<CompareData, sy_analysis::AnalysisError> {
-    let refs: Vec<_> = laps.iter().map(|(l, t, _)| (l, t)).collect();
+    let refs: Vec<_> = laps.iter().map(|(l, t, _, _)| (l, t)).collect();
     let mut data = sy_analysis::compare(&refs, step_m)?;
-    for (trace, (_, _, driver)) in data.laps.iter_mut().zip(laps) {
+    for (trace, (_, _, driver, track_key)) in data.laps.iter_mut().zip(laps) {
         trace.driver = driver.clone();
+        trace.track_key = track_key.clone();
     }
     Ok(data)
 }

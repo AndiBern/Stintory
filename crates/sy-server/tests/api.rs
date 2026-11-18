@@ -683,6 +683,8 @@ async fn import_list_compare_and_delete() {
     assert_eq!(st, StatusCode::OK, "{cmp}");
     assert_eq!(cmp["laps"][0]["lapId"], laps[1].id.to_string());
     assert!(cmp["distM"].as_array().unwrap().len() > 900);
+    // the track, for the map's edge lines
+    assert_eq!(cmp["laps"][0]["trackKey"], session.track_key.as_str());
 
     // another user sees nothing of it
     let (_, created) = b.post("/admin/users", json!({ "username": "other" })).await;

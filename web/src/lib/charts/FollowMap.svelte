@@ -7,7 +7,8 @@
 	track in the corner. Split, every lap gets its own frame that follows its
 	car; the controls and the overview stay in the first (the reference).
 	The lines can show a telemetry value instead of the lap colour
-	(map-colors.ts), with a legend in the first frame.
+	(map-colors.ts), with a legend in the first frame. Under the lines, the
+	track between its edges where Stintory has them (track-edges.ts).
 -->
 <script lang="ts">
 	import type { CompareData, Corner } from '#lib/api/index.ts';
@@ -27,6 +28,7 @@
 	} from './compare-view.ts';
 	import { colorOptions, lineColoring, PEDAL_COLORS, type ColorBy } from './map-colors.ts';
 	import { formatGear } from './compare-panels.ts';
+	import { loadEdges, type TrackEdges } from './track-edges.ts';
 
 	let {
 		data,
@@ -67,6 +69,34 @@
 	const coloring = $derived(lineColoring(data, colorBy));
 
 	const hasMap = $derived(data.laps.some((l) => l.channels.pos_x && l.channels.pos_y));
+
+	/** the edges of each lap's track, by track key, once loaded (null: none) */
+	let edges = $state.raw<Record<string, TrackEdges | null>>({});
+	$effect(() => {
+		for (const key of new Set(data.laps.map((l) => l.trackKey ?? ''))) {
+			if (!key || key in edges) continue;
+			loadEdges(key)
+				.then((e) => (edges = { ...edges, [key]: e }))
+				.catch(() => (edges = { ...edges, [key]: null }));
+		}
+	});
+	/** both edges as one path, so the track between them fills with even-odd */
+	const edgePaths = new WeakMap<TrackEdges, Path2D>();
+	function edgePath(e: TrackEdges): Path2D {
+		let path = edgePaths.get(e);
+		if (!path) {
+			path = new Path2D();
+			for (const line of [e.left, e.right]) {
+				for (let i = 0; i < line.length; i += 2) {
+					if (i === 0) path.moveTo(line[i], line[i + 1]);
+					else path.lineTo(line[i], line[i + 1]);
+				}
+				path.closePath();
+			}
+			edgePaths.set(e, path);
+		}
+		return path;
+	}
 	const split = $derived(splitWanted && data.laps.length > 1);
 	/** steering wheel and gear in a frame with one lap, if any lap has them */
 	const hasSteering = $derived(
@@ -238,6 +268,10 @@
 		grid: string;
 		/** under lines coloured by value; laps without the value stay this grey */
 		casing: string;
+		/** the track between its edges */
+		track: string;
+		/** the edges (white lines) */
+		edge: string;
 	}
 
 	/**
@@ -249,7 +283,7 @@
 		width: number,
 		frame: Frame,
 		overview: boolean,
-		{ surface, page, muted, grid, casing }: Colors
+		{ surface, page, muted, grid, casing, track, edge }: Colors
 	) {
 		const ctx = canvas.getContext('2d');
 		if (!ctx) return;
@@ -285,6 +319,17 @@
 		ctx.scale(zoom, -zoom);
 		ctx.rotate(rotation);
 		ctx.translate(-centre.x, -centre.y);
+
+		// the track between its edges, under everything
+		const trackEdges = edges[focusLap.trackKey ?? ''];
+		if (trackEdges) {
+			const path = edgePath(trackEdges);
+			ctx.fillStyle = track;
+			ctx.fill(path, 'evenodd');
+			ctx.strokeStyle = edge;
+			ctx.lineWidth = 1.5 * px;
+			ctx.stroke(path);
+		}
 
 		// lines: the others first, the reference on top
 		ctx.lineCap = 'round';
@@ -483,7 +528,9 @@
 			page: token('--color-zinc-950', '#161619'),
 			muted: token('--color-zinc-400', '#9f9fa9'),
 			grid: token('--color-zinc-800', '#2e2e33'),
-			casing: token('--color-zinc-700', '#3f3f46')
+			casing: token('--color-zinc-700', '#3f3f46'),
+			track: token('--color-zinc-800', '#2e2e33'),
+			edge: token('--color-zinc-600', '#52525c')
 		};
 		frames.forEach((frame, f) => {
 			const canvas = canvases[f];

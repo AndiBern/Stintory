@@ -835,6 +835,8 @@ pub struct ReadableLap {
     pub owner: Option<UserRef>,
     /// Origin of the lap's session (as stored for its owner)
     pub origin: Origin,
+    /// Track key of the lap's session
+    pub track_key: String,
 }
 
 impl ReadableLap {
@@ -864,7 +866,7 @@ pub async fn readable_lap(
     let Some(r) = db
         .query_opt(
             &format!(
-                "SELECT {columns}, u.id, u.username, u.display_name, s.origin
+                "SELECT {columns}, u.id, u.username, u.display_name, s.origin, s.track_key
                  FROM laps l
                  JOIN sessions s ON s.owner_id = l.owner_id AND s.id = l.session_id
                  JOIN users u ON u.id = l.owner_id
@@ -887,6 +889,7 @@ pub async fn readable_lap(
             display_name: r.get(14),
         }),
         origin: serde_json::from_value(r.get(15))?,
+        track_key: r.get(16),
     }))
 }
 

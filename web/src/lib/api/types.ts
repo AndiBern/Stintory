@@ -136,6 +136,8 @@ export interface LapTrace {
 	driver?: string | null;
 	/** The owner of a lap someone shared (server only) */
 	owner?: UserRef | null;
+	/** Track key of the lap's session; empty from older backends */
+	trackKey?: string;
 }
 
 /** Which laps a reference list contains. */

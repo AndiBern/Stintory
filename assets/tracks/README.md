@@ -8,7 +8,8 @@ on the compare map.
 - `games.json`: each game's track key → the layout it uses, plus the
   rotation and shift from the layout's coordinates to the game's
 
-A track without an entry in `games.json` has no edge lines.
+A track without an entry in `games.json` has no edge lines. The web UI
+imports these files when it's built (`web/src/lib/charts/track-edges.ts`).
 
 The files are made with [`tools/track-edges`](../../tools/track-edges/README.md),
 whose README also describes the format and how to drive the edge laps.

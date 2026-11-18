@@ -332,6 +332,10 @@ pub struct LapTrace {
     /// desktop app keeps such laps as local copies)
     #[serde(default)]
     pub owner: Option<UserRef>,
+    /// Track key of the lap's session (for the track's edge lines). Set by
+    /// the backends.
+    #[serde(default)]
+    pub track_key: String,
 }
 
 /// Laps resampled onto a common distance grid, ready for charts.

@@ -244,6 +244,7 @@ pub fn compare(laps: &[(&Lap, &LapTelemetry)], step_m: f32) -> Result<CompareDat
             delta_s,
             driver: None,
             owner: None,
+            track_key: String::new(),
         });
     }
     Ok(CompareData {

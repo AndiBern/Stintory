@@ -257,6 +257,7 @@ pub async fn compare(
         for (trace, r) in data.laps.iter_mut().zip(&laps) {
             trace.driver = r.driver();
             trace.owner = r.owner.clone();
+            trace.track_key = r.track_key.clone();
         }
         Ok(data)
     })
