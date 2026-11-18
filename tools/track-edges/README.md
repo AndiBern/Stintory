@@ -77,7 +77,8 @@ numbers are swapped.
 | Car | Half width | Source |
 |---|---|---|
 | BMW M4 LMGT3 (LMU) | 1.0 m | measured: LMU put its edge 1.00 m from the car's centre with the tyres on the line |
-| F1 car (F1 25) | 1.0 m | 2.0 m maximum width by the regulations, at the tyres |
+| F1 car, 2025 (F1 25) | 1.0 m | 2.0 m maximum width by the regulations, at the tyres |
+| F1 car, 2026 (F1 25 Season Pack) | 0.95 m | 1.9 m maximum width by the 2026 regulations |
 
 For another car, use half its width across the outer edges of the tyres.
 
