@@ -189,7 +189,7 @@ export type TurnDirection = 'left' | 'right';
  * the segment times add up to the lap time.
  */
 export interface Turn {
-	/** From 1 in driving order (Stintory's count, not the official turns) */
+	/** From 1 in driving order from the start/finish line */
 	number: number;
 	direction: TurnDirection;
 	startM: number;
@@ -199,7 +199,17 @@ export interface Turn {
 	segmentStartM: number;
 	segmentEndM: number;
 	minRadiusM: number;
+	/** Id in Stintory's track data (not for a turn found on the reference lap) */
+	id?: string | null;
+	/** Official name, if the track data has one */
+	name?: string | null;
 }
+
+/**
+ * Where the turns come from: the track's official turns from Stintory's
+ * track data, or found on the reference lap.
+ */
+export type TurnSource = 'track' | 'detected';
 
 /**
  * How one lap drives one turn. Distances in metres from the line, speeds
@@ -229,6 +239,8 @@ export interface TurnLapStats {
 
 export interface TurnReport {
 	turns: Turn[];
+	/** Missing from older backends: detected */
+	source?: TurnSource;
 	/** Reference first, like {@link CompareData.laps} */
 	laps: { lapId: string; turns: TurnLapStats[] }[];
 }

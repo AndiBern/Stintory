@@ -1,11 +1,16 @@
 // SPDX-FileCopyrightText: 2026 The Stintory Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//! Turn insights (docs/ARCHITECTURE.md §6.5): finds the turns of a track on the
-//! reference lap and measures how each lap drives them: braking point, lowest
-//! speed, throttle pick-up, exit speed and the time won or lost.
+//! Turn insights (docs/ARCHITECTURE.md §6.5): the turns of a track and how
+//! each lap drives them: braking point, lowest speed, throttle pick-up, exit
+//! speed and the time won or lost.
 //!
-//! - Turns come from the curvature of the reference lap's line,
+//! - For a track in Stintory's track data (sy-tracks), the turns are its
+//!   official turns with fixed segments, placed on the reference lap by
+//!   their positions. Turn numbers count from the lap's start/finish line,
+//!   which differs between games.
+//! - Otherwise, or if the reference lap doesn't fit the track data, turns
+//!   come from the curvature of the reference lap's line,
 //!   `g_lat / speed²` (1/radius), smoothed over a few metres. Every game has
 //!   lateral acceleration with the same sign, unlike positions (each game has
 //!   its own axes) or the steering angle (depends on car and driver).
@@ -16,9 +21,10 @@
 
 use std::ops::Range;
 
-use sy_model::api::{LapTurns, Turn, TurnDirection, TurnLapStats, TurnReport};
+use sy_model::api::{LapTurns, Turn, TurnDirection, TurnLapStats, TurnReport, TurnSource};
 use sy_model::channel::names;
 use sy_model::{Lap, LapTelemetry};
+use sy_tracks::TrackTurn;
 
 use crate::{AnalysisError, Resampled, common_grid_len, resample};
 
@@ -48,6 +54,9 @@ const LOCAL_MIN_M: f32 = 30.0;
 /// A bend that starts less than this after the braking for the next turn
 /// is no turn of its own but part of that braking zone, metres.
 const BRAKING_BEND_M: f32 = 50.0;
+/// A turn of the track data must lie this close to the reference lap's line,
+/// metres.
+const PLACE_M: f64 = 25.0;
 /// A lap whose data starts this close to the line is a full lap, metres.
 const LAP_START_M: f32 = 20.0;
 
@@ -67,6 +76,8 @@ const CHANNELS: &[&str] = &[
     names::BRAKE,
     names::GEAR,
     names::G_LAT,
+    names::POS_X,
+    names::POS_Y,
 ];
 
 /// A turn on the grid (indices = metres from the start/finish line).
@@ -92,16 +103,29 @@ struct Region {
 /// imported files) [`AnalysisError::MissingChannel`] is returned. Laps
 /// without pedals get `None` for the pedal statistics.
 pub fn turns(laps: &[(&Lap, &LapTelemetry)]) -> Result<TurnReport, AnalysisError> {
-    let Some((_, reference)) = laps.first() else {
+    turns_on_track(laps, None)
+}
+
+/// Like [`turns`], with the official turns of the track from the track data
+/// (sy-tracks) if there are any: they are used if the reference lap fits
+/// them, else the turns are found on the reference lap. Without track turns
+/// the reference needs `g_lat`.
+pub fn turns_on_track(
+    laps: &[(&Lap, &LapTelemetry)],
+    track: Option<&[TrackTurn]>,
+) -> Result<TurnReport, AnalysisError> {
+    let Some((_, first)) = laps.first() else {
         return Ok(TurnReport {
             turns: Vec::new(),
+            source: TurnSource::Detected,
             laps: Vec::new(),
         });
     };
-    if reference.channel(names::G_LAT).is_none() {
+    // without track turns, the turns can only be found with g_lat
+    if track.is_none() && first.channel(names::G_LAT).is_none() {
         return Err(AnalysisError::MissingChannel(names::G_LAT));
     }
-    if reference.channel(names::SPEED).is_none() {
+    if first.channel(names::SPEED).is_none() {
         return Err(AnalysisError::MissingChannel(names::SPEED));
     }
     let len = common_grid_len(laps.iter().map(|(_, t)| *t), STEP_M);
@@ -111,10 +135,19 @@ pub fn turns(laps: &[(&Lap, &LapTelemetry)]) -> Result<TurnReport, AnalysisError
         .collect::<Result<Vec<_>, _>>()?;
 
     let reference = &traces[0];
-    let mut regions = find_regions(reference);
+    let (mut regions, ids, source) = match track.and_then(|t| place_turns(reference, t)) {
+        Some((regions, ids)) => (regions, ids, TurnSource::Track),
+        None => {
+            if first.channel(names::G_LAT).is_none() {
+                return Err(AnalysisError::MissingChannel(names::G_LAT));
+            }
+            (find_regions(reference), Vec::new(), TurnSource::Detected)
+        }
+    };
 
     // A segment starts before the earliest braking or lift of all laps, so
-    // a lap that brakes early loses that time in the right turn.
+    // a lap that brakes early loses that time in the right turn. The track
+    // data's segments are fixed (made from the braking of many laps).
     let margin = (APPROACH_MARGIN_M / STEP_M) as usize;
     let measure_all = |regions: &[Region]| -> Vec<Vec<TurnLapStats>> {
         traces
@@ -122,8 +155,12 @@ pub fn turns(laps: &[(&Lap, &LapTelemetry)]) -> Result<TurnReport, AnalysisError
             .map(|t| (0..regions.len()).map(|i| measure(t, regions, i)).collect())
             .collect()
     };
-    let first_stats = measure_all(&regions);
-    for i in 0..regions.len() {
+    let first_stats = if source == TurnSource::Detected {
+        measure_all(&regions)
+    } else {
+        Vec::new()
+    };
+    for i in (0..regions.len()).filter(|_| source == TurnSource::Detected) {
         let earliest = first_stats
             .iter()
             .flat_map(|s| [s[i].brake_m, s[i].lift_m])
@@ -179,6 +216,11 @@ pub fn turns(laps: &[(&Lap, &LapTelemetry)]) -> Result<TurnReport, AnalysisError
                 segment_start_m: r.segment_start as f32 * STEP_M,
                 segment_end_m: next.segment_start as f32 * STEP_M,
                 min_radius_m: 1.0 / r.max_curvature,
+                id: ids.get(i).map(|(id, _)| id.clone()),
+                name: ids
+                    .get(i)
+                    .map(|(_, name)| name.clone())
+                    .filter(|n| !n.is_empty()),
             }
         })
         .collect();
@@ -190,7 +232,99 @@ pub fn turns(laps: &[(&Lap, &LapTelemetry)]) -> Result<TurnReport, AnalysisError
             turns,
         })
         .collect();
-    Ok(TurnReport { turns, laps })
+    Ok(TurnReport {
+        turns,
+        source,
+        laps,
+    })
+}
+
+/// A turn's id and name in the track data.
+type TurnId = (String, String);
+
+/// The track data's turns on the reference lap: each position projected
+/// onto the lap's line. None if the lap has no positions, a turn is more
+/// than [`PLACE_M`] from the line, or the lap doesn't meet the turns in the
+/// track's order (driven the other way, or a turn placed on another part of
+/// the track). Also returns each turn's id and name.
+fn place_turns(reference: &Trace, track: &[TrackTurn]) -> Option<(Vec<Region>, Vec<TurnId>)> {
+    let len = reference.len();
+    let line: Vec<(usize, f64, f64)> = (0..len)
+        .filter_map(|i| {
+            let (x, y) = (reference.pos_x[i], reference.pos_y[i]);
+            (x.is_finite() && y.is_finite()).then(|| (i, f64::from(x), f64::from(y)))
+        })
+        .collect();
+    if track.is_empty() || line.len() < len / 2 {
+        return None;
+    }
+    let near = |p: [f64; 2]| -> Option<usize> {
+        let (i, d2) = line
+            .iter()
+            .map(|&(i, x, y)| (i, (x - p[0]).powi(2) + (y - p[1]).powi(2)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))?;
+        (d2 <= PLACE_M * PLACE_M).then_some(i)
+    };
+    // (index in the track data, start, apex, end, segment start)
+    let mut placed = Vec::with_capacity(track.len());
+    for (k, t) in track.iter().enumerate() {
+        let apex = near(t.apex)?;
+        let (mut start, mut end, mut sector) =
+            (near(t.start)?, near(t.end)?, near(t.sector_start)?);
+        // a turn across the start/finish line: here from the line, or to
+        // the end of the lap
+        if start > apex {
+            start = 0;
+        }
+        if end < apex {
+            end = len - 1;
+        }
+        // a segment that starts before the line: the part before it
+        // belongs to the last turn's segment
+        if sector > apex {
+            sector = 0;
+        }
+        placed.push((k, start, apex, end, sector));
+    }
+    placed.sort_by_key(|p| p.2);
+    let n = placed.len();
+    let first = placed[0].0;
+    if placed
+        .iter()
+        .enumerate()
+        .any(|(j, p)| p.0 != (first + j) % n)
+        || placed.windows(2).any(|w| w[0].2 == w[1].2)
+    {
+        return None;
+    }
+    let around = (LOCAL_MIN_M / STEP_M) as usize;
+    let mut regions = Vec::with_capacity(n);
+    let mut ids = Vec::with_capacity(n);
+    for (j, &(k, start, apex, end, sector)) in placed.iter().enumerate() {
+        let after_previous = j.checked_sub(1).map_or(0, |p| placed[p].2 + 1);
+        let (start, end) = (start.min(apex), (end + 1).max(apex + 1).min(len));
+        let has_minimum = argmin(&reference.speed, start..end).is_some_and(|i| {
+            min(&reference.speed, i.saturating_sub(around)..i + around + 1)
+                .is_some_and(|m| m >= reference.speed[i])
+        });
+        let t = &track[k];
+        regions.push(Region {
+            direction: if t.left_hand {
+                TurnDirection::Left
+            } else {
+                TurnDirection::Right
+            },
+            start,
+            end,
+            apex,
+            has_minimum,
+            // a turn on a straight: a radius of 10 km
+            max_curvature: t.min_radius_m.map_or(1e-4, |r| (1.0 / r) as f32),
+            segment_start: sector.max(after_previous).min(apex),
+        });
+        ids.push((t.id.clone(), t.name.clone()));
+    }
+    Some((regions, ids))
 }
 
 /// The channels of one lap on the grid; missing ones are all `NaN`.
@@ -201,6 +335,8 @@ struct Trace {
     brake: Vec<f32>,
     gear: Vec<f32>,
     g_lat: Vec<f32>,
+    pos_x: Vec<f32>,
+    pos_y: Vec<f32>,
 }
 
 impl Trace {
@@ -216,6 +352,8 @@ impl Trace {
             brake: ch(names::BRAKE),
             gear: ch(names::GEAR),
             g_lat: ch(names::G_LAT),
+            pos_x: ch(names::POS_X),
+            pos_y: ch(names::POS_Y),
         }
     }
 

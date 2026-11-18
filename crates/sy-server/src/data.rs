@@ -252,8 +252,9 @@ pub async fn compare(
             })
             .collect::<ApiResult<Vec<_>>>()?;
         let refs: Vec<_> = laps.iter().map(|r| &r.lap).zip(&telemetry).collect();
-        let mut data =
-            sy_analysis::compare(&refs, step).map_err(|e| ApiError::bad_request(e.to_string()))?;
+        let track = laps.first().map(|r| r.track_key.as_str());
+        let mut data = sy_analysis::compare_on_track(&refs, step, track)
+            .map_err(|e| ApiError::bad_request(e.to_string()))?;
         for (trace, r) in data.laps.iter_mut().zip(&laps) {
             trace.driver = r.driver();
             trace.owner = r.owner.clone();

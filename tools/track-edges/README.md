@@ -11,8 +11,10 @@ folder [`assets/tracks/`](../../assets/tracks/):
   and shift from the layout's coordinates to the game's
 
 The compare map draws the track between the two edges under the laps
-(`web/src/lib/charts/track-edges.ts`). The web UI imports the files when it's
-built, so new data needs a new build of the app and the server.
+(`web/src/lib/charts/track-edges.ts`), and the turn analysis uses the
+layout's turns (section 7) as the track's official turns (`sy-tracks`). Both
+take the files in when they're built, so new data needs a new build of the
+app and the server.
 
 No game sends its track edges in a form we can ship, and open data doesn't
 fit the games well enough. TUM's racetrack database, aligned to recorded
@@ -469,7 +471,5 @@ in). `source` has the same fields as in a layout; a lap that wasn't used is
   two, split them in the turn editor.
 - A turn's start and end can't be moved directly in the turn editor: they
   follow the bend, the neighbors and splits.
-- The app doesn't use the turns yet: its turn analysis still finds the
-  turns on the reference lap.
 - `align` only matches layouts driven in the same direction. A reversed
   layout stops with "runs the other way round".

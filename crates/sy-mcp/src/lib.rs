@@ -64,9 +64,12 @@ turn.
 compare_laps splits the lap into turns. Each turn's segment runs from before braking to the \
 next turn and includes the straight after it, so the segment times add up to the lap time and \
 timeLostS (positive = slower than the reference) tells where the gap comes from; entryLostS is \
-the part up to the apex, exitLostS the part after it. Turns are numbered by Stintory in \
-driving order, not by the track's official turn numbers. Distances are metres from the \
-start/finish line, speeds km/h, pedals percent, times seconds.
+the part up to the apex, exitLostS the part after it. Turns are numbered in driving order from \
+the start/finish line. With turnSource \"track\" they are the track's official turns from \
+Stintory's track data (with their name where it has one; the numbers count from this game's \
+start line, so they can differ from the official numbering); with \"detected\" Stintory found \
+them on the reference lap. Distances are metres from the start/finish line, speeds km/h, \
+pedals percent, times seconds.
 
 Prefer valid laps as references. Ground advice in the numbers (braking point, apex speed, \
 throttle pick-up, exit speed) and name the turns with the biggest gains first.";

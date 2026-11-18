@@ -370,16 +370,20 @@ pub enum TurnDirection {
 /// start/finish line.
 ///
 /// The lap is split into one segment per turn: from the approach of the
-/// turn (before the earliest braking, lift or turn-in of the compared
-/// laps) to the approach of the next one. The straight after a turn
-/// belongs to it, since its exit decides the speed there. The last turn's segment wraps around the start/finish
-/// line and also covers the start of the lap up to the first segment. So
-/// the segment times add up to the lap time.
+/// turn (before the earliest braking, lift or turn-in) to the approach of
+/// the next one. The straight after a turn belongs to it, since its exit
+/// decides the speed there. The last turn's segment wraps around the
+/// start/finish line and also covers the start of the lap up to the first
+/// segment. So the segment times add up to the lap time.
+///
+/// For a track in Stintory's track data ([`TurnSource::Track`]), the turns
+/// are its official turns with fixed segments. Otherwise they are found on
+/// the reference lap, and the segments start before the earliest braking or
+/// lift of the compared laps.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Turn {
-    /// Number, from 1 in driving order (counted by Stintory, not the
-    /// track's official turn numbers)
+    /// Number, from 1 in driving order from the start/finish line
     pub number: u32,
     /// Left or right
     pub direction: TurnDirection,
@@ -394,8 +398,27 @@ pub struct Turn {
     /// End of the turn's segment (start of the next one); smaller than
     /// `segment_start_m` for the last turn, whose segment wraps around
     pub segment_end_m: f32,
-    /// Tightest radius of the reference lap's line, metres
+    /// Tightest radius, metres: of the track's center line for a turn
+    /// from the track data, else of the reference lap's line
     pub min_radius_m: f32,
+    /// The turn's id in Stintory's track data (None for a detected turn)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// The turn's official name, if the track data has one
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+/// Where the turns of a [`TurnReport`] come from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TurnSource {
+    /// Found on the reference lap (the track isn't in the track data, or
+    /// the reference lap doesn't fit it)
+    #[default]
+    Detected,
+    /// The official turns from Stintory's track data
+    Track,
 }
 
 /// How one lap drives one turn. Distances are metres from the start/finish
@@ -447,6 +470,9 @@ pub struct TurnLapStats {
 pub struct TurnReport {
     /// The turns, in driving order
     pub turns: Vec<Turn>,
+    /// Where the turns come from
+    #[serde(default)]
+    pub source: TurnSource,
     /// The laps, reference first, in the order they were given
     pub laps: Vec<LapTurns>,
 }

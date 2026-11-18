@@ -26,7 +26,7 @@ use sy_model::{ChannelData, Lap, LapTelemetry, Unit};
 pub use conditions::{
     CompoundNames, is_conditions_channel, lap_conditions, lap_conditions_named, laps_conditions,
 };
-pub use turns::turns;
+pub use turns::{turns, turns_on_track};
 
 /// Default grid resolution in metres.
 pub const DEFAULT_STEP_M: f32 = 1.0;
@@ -216,6 +216,16 @@ fn common_grid_len<'a>(laps: impl Iterator<Item = &'a LapTelemetry>, step_m: f32
 /// Resamples the given laps onto a common grid and computes each lap's delta
 /// to the first lap (the reference), and the turn analysis ([`turns`]).
 pub fn compare(laps: &[(&Lap, &LapTelemetry)], step_m: f32) -> Result<CompareData, AnalysisError> {
+    compare_on_track(laps, step_m, None)
+}
+
+/// Like [`compare`], with the official turns of the reference lap's track
+/// (its session's track key) from the track data, if Stintory has them.
+pub fn compare_on_track(
+    laps: &[(&Lap, &LapTelemetry)],
+    step_m: f32,
+    track_key: Option<&str>,
+) -> Result<CompareData, AnalysisError> {
     let grid_len = common_grid_len(laps.iter().map(|(_, t)| *t), step_m);
 
     let mut units = BTreeMap::new();
@@ -252,7 +262,7 @@ pub fn compare(laps: &[(&Lap, &LapTelemetry)], step_m: f32) -> Result<CompareDat
         dist_m: (0..grid_len).map(|g| g as f32 * step_m).collect(),
         units,
         laps: traces,
-        turns: turns(laps).ok(),
+        turns: turns_on_track(laps, track_key.and_then(sy_tracks::turns).as_deref()).ok(),
     })
 }
 

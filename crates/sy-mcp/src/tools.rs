@@ -483,7 +483,7 @@ impl<D: Data> Ctx<'_, D> {
             if let Some(t) = l.time_lost_s {
                 losses.push((t, c.number));
             }
-            turns.push(json!({
+            let mut turn = json!({
                 "turn": c.number,
                 "direction": c.direction,
                 "apexM": round(c.apex_m, 0),
@@ -494,7 +494,11 @@ impl<D: Data> Ctx<'_, D> {
                 "exitLostS": opt(l.exit_lost_s, 3),
                 "lap": stats_json(l),
                 "reference": stats_json(r),
-            }));
+            });
+            if let Some(name) = &c.name {
+                turn["name"] = json!(name);
+            }
+            turns.push(turn);
         }
         losses.sort_by(|a, b| b.0.total_cmp(&a.0));
         let pick = |items: &mut dyn Iterator<Item = &(f32, u32)>| {
@@ -511,6 +515,7 @@ impl<D: Data> Ctx<'_, D> {
             "gapS": opt(gap, 3),
             "biggestLosses": biggest_losses,
             "biggestGains": biggest_gains,
+            "turnSource": report.source,
             "turns": turns,
         }))
     }

@@ -189,7 +189,8 @@ pub(crate) fn compare_loaded(
     step_m: f32,
 ) -> Result<CompareData, sy_analysis::AnalysisError> {
     let refs: Vec<_> = laps.iter().map(|(l, t, _, _)| (l, t)).collect();
-    let mut data = sy_analysis::compare(&refs, step_m)?;
+    let track = laps.first().map(|(_, _, _, k)| k.as_str());
+    let mut data = sy_analysis::compare_on_track(&refs, step_m, track)?;
     for (trace, (_, _, driver, track_key)) in data.laps.iter_mut().zip(laps) {
         trace.driver = driver.clone();
         trace.track_key = track_key.clone();

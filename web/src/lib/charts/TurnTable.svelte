@@ -61,9 +61,12 @@
 		return s > 0 ? 'text-red-300' : 'text-emerald-300';
 	}
 
+	/** T5 Aintree; T5 left without a name */
 	function name(r: TurnRow): string {
-		return `T${r.turn.number} ${r.turn.direction === 'left' ? 'left' : 'right'}`;
+		return `T${r.turn.number} ${r.turn.name || (r.turn.direction === 'left' ? 'left' : 'right')}`;
 	}
+
+	const official = $derived(data.turns?.source === 'track');
 
 	const tab =
 		'rounded px-2 py-1 text-zinc-400 hover:text-zinc-100 aria-pressed:bg-zinc-700 aria-pressed:text-zinc-100';
@@ -248,8 +251,12 @@
 				{/if}
 				<p class="mt-1 text-xs text-zinc-500">
 					Each turn counts from before braking to the next turn, the straight after it included, so
-					the times add up to the lap. Turns are numbered by Stintory, not the track’s official
-					turns.
+					the times add up to the lap.
+					{#if official}
+						These are the track’s official turns, counted from this game’s start/finish line.
+					{:else}
+						Stintory found these turns on the reference lap: they aren’t the track’s official turns.
+					{/if}
 				</p>
 			</div>
 		{/if}

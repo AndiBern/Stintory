@@ -5528,6 +5528,7 @@ version = "0.6.1"
 dependencies = [
  "serde_json",
  "sy-model",
+ "sy-tracks",
  "thiserror 2.0.21",
 ]
 
@@ -5559,6 +5560,7 @@ dependencies = [
  "sy-source-iracing",
  "sy-source-lmu",
  "sy-store",
+ "sy-tracks",
  "tempfile",
  "thiserror 2.0.21",
  "time",
@@ -5722,6 +5724,13 @@ dependencies = [
  "sy-capture",
  "sy-model",
  "sy-source-lmu",
+]
+
+[[package]]
+name = "sy-tracks"
+version = "0.6.1"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
