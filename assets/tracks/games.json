@@ -31,6 +31,35 @@
       "track_name": "Silverstone"
     }
   },
+  "lmu:michelin_raceway_road_atlanta:4083": {
+    "fit": null,
+    "layout": "road-atlanta",
+    "rotation_deg": 0.0,
+    "shift_m": [
+      0.0,
+      0.0
+    ],
+    "source": {
+      "car": "BMW M4 LMGT3",
+      "date": "2026-11-18",
+      "files": [
+        "lmu-road-atlanta.syraw"
+      ],
+      "game": "lmu",
+      "half_width_m": 1.0,
+      "left_lap": {
+        "lap": 2,
+        "session": 0
+      },
+      "method": "driven, tyres on the white line",
+      "right_lap": {
+        "lap": 4,
+        "session": 0
+      },
+      "track_key": "lmu:michelin_raceway_road_atlanta:4083",
+      "track_name": "Michelin Raceway Road Atlanta (4.08 km)"
+    }
+  },
   "lmu:silverstone_grand_prix_circuit_wec:5869": {
     "fit": null,
     "layout": "silverstone-gp",
