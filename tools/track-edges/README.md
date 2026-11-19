@@ -359,7 +359,12 @@ turns: 9 of 11 taken over; not on this layout: turn-01 Prima Variante, turn-02 P
 On each edge, the stretch is where the driven line leaves the layout's line
 by more than 3 m, between points where it is on the layout's line (within
 0.5 m) for at least 30 m. The tool stops if there is no such stretch or more
-than one. The recording has to be from the game the layout was driven in,
+than one. The joins aren't right where the lines part: the layout's edge
+often bends off a few meters earlier, and the driven line comes back slowly.
+Each join goes where the two lines are within 0.1 m of each other, at least
+5 m away from the stretch (or where they are closest), and blends from one
+into the other over 10 m. Outside the stretch, the new layout's points are
+the old layout's. The recording has to be from the game the layout was driven in,
 because the layout is in that game's coordinates.
 
 The new layout gets the turns of the old one whose apex is on it (within
