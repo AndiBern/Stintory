@@ -10,6 +10,7 @@ mod align;
 mod data;
 mod geom;
 mod lmu;
+mod patch;
 mod svg;
 mod turns;
 mod view;
@@ -35,6 +36,8 @@ usage:
   track-edges align <file.syraw>... --layout <id> [--left <lap>] [--right <lap>] --half-width <m>
                     [--data <dir>] [--svg <check.svg>]
   track-edges turns <file.syraw>... --layout <id> [--data <dir>]
+  track-edges patch <file.syraw>... --from <id> --layout <id> --left <lap> --right <lap>
+                    --half-width <m> [--name <text>] [--replace] [--data <dir>] [--svg <check.svg>]
   track-edges view  [<file.syraw>...] --layout <id> [--half-width <m>] [--data <dir>] [--port <n>]
 
 <lap> is the number in the first column of `track-edges laps`.
@@ -53,6 +56,7 @@ fn main() -> ExitCode {
         Some("align") => align_cmd(&args[1..]),
         Some("view") => view::view(&args[1..]),
         Some("turns") => turns::turns(&args[1..]),
+        Some("patch") => patch::patch(&args[1..]),
         _ => Err(USAGE.to_string()),
     };
     match result {

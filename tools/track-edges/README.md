@@ -327,6 +327,50 @@ The page saves only through the tool on 127.0.0.1: the tool accepts
 nothing from other web pages (only JSON from its own page, only for its own
 address).
 
+## 9. A variant of a layout
+
+Some tracks have layouts that differ on one stretch only, like Monza's Curva
+Grande layout, which leaves out the first chicane. For such a variant only
+that stretch has to be driven: `patch` copies a layout and replaces the
+stretch of each edge with the driven one.
+
+1. Drive the stretch that differs with the left tyres on the left line, and
+   once with the right tyres on the right line, as in section 1. Start on
+   the line at least 30 m before the stretch and stay on it at least 30 m
+   after. The rest of the lap doesn't matter: an out-lap or an unfinished lap
+   is fine.
+2. Find the laps with `laps`.
+3. Patch:
+
+```sh
+cargo run --release -p sy-track-edges -- patch telemetry_examples/LMU/lmu-….syraw \
+  --from monza-gp --layout monza-curva-grande \
+  --name "Autodromo Nazionale di Monza (Curva Grande)" \
+  --left 0 --right 1 --half-width 1.0 --svg check.svg
+```
+
+```text
+left edge: 228 m of monza-gp replaced by 189 m driven (up to 34.4 m away from it)
+right edge: 228 m of monza-gp replaced by 189 m driven (up to 36.5 m away from it)
+…
+turns: 9 of 11 taken over; not on this layout: turn-01 Prima Variante, turn-02 Prima Variante
+```
+
+On each edge, the stretch is where the driven line leaves the layout's line
+by more than 3 m, between points where it is on the layout's line (within
+0.5 m) for at least 30 m. The tool stops if there is no such stretch or more
+than one. The recording has to be from the game the layout was driven in,
+because the layout is in that game's coordinates.
+
+The new layout gets the turns of the old one whose apex is on it (within
+3 m of its center line); positions in the replaced stretch are moved onto
+the new center line. The sector starts are the old layout's: run `turns`
+with recordings of the variant to work them out for it. A turn whose
+approach is the same as on the old layout can keep its sector start. The
+game's track gets the new layout in `games.json`, like after `build`. The
+other checks are those of `build`; the "car centre to the game's edge"
+lines cover the whole of each lap, not only the stretch driven on a line.
+
 ## Data format
 
 ### `layouts/<id>.json`
@@ -383,6 +427,10 @@ address).
 source game's start/finish line and run in the direction of travel. The
 points are in centimeter steps, one per line. `date` is the day the session
 started (UTC).
+
+A layout made with `patch` has `base_layout` (the layout it was copied
+from) and `replaced_m` (the meters replaced on each edge) in `source`; the
+car, laps and files there are those of the stretch driven.
 
 `turns` are in the order of the layout from its start line. Their positions
 are points on the center line, in the layout's coordinates like the edges:
