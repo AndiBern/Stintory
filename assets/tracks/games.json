@@ -147,6 +147,35 @@
       "track_name": "Autodromo Nazionale Monza (5.78 km)"
     }
   },
+  "lmu:bahrain_international_circuit:5387": {
+    "fit": null,
+    "layout": "bahrain-gp",
+    "rotation_deg": 0.0,
+    "shift_m": [
+      0.0,
+      0.0
+    ],
+    "source": {
+      "car": "BMW M4 LMGT3",
+      "date": "2026-11-20",
+      "files": [
+        "lmu-bahrain-gp.syraw"
+      ],
+      "game": "lmu",
+      "half_width_m": 1.0,
+      "left_lap": {
+        "lap": 1,
+        "session": 0
+      },
+      "method": "driven, tyres on the white line",
+      "right_lap": {
+        "lap": 3,
+        "session": 0
+      },
+      "track_key": "lmu:bahrain_international_circuit:5387",
+      "track_name": "Bahrain International Circuit (5.39 km)"
+    }
+  },
   "lmu:circuit_de_barcelona:4655": {
     "fit": null,
     "layout": "catalunya-gp",
