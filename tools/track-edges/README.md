@@ -44,7 +44,10 @@ lap to find its rotation and shift (section 5).
    entry and exit), follow the edge of the asphalt.
 6. If you drift off the line, steer back and keep going. Note roughly
    where.
-7. Note the car. You need its half width (see below).
+7. If a turn is too tight to stay on the line, stop, reverse a little in
+   reverse gear and go on along the line. The tool leaves out the reversing
+   and uses the drive after it (see section 4).
+8. Note the car. You need its half width (see below).
 
 The raw recording is in `<data>/raw/<game>-<session>.syraw`. Copy it out, for
 example to `telemetry_examples/<GAME>/` (ignored by git).
@@ -127,6 +130,12 @@ other laps: outer tire more than 0.3 m beyond a line in 13.0 % of samples, more 
 
 - **open ends**: about the point spacing. More than a few meters means a
   lap stopped short of the line, and that piece of edge is missing.
+- **reversed** (only if an edge lap was reversed): where along the edge.
+  The edge there is the one driven after reversing, and the stretch driven
+  before it beyond that point is left out, because the car was reversed when
+  it couldn't stay on the line. If the car wasn't back on the line yet when
+  it went on, the edge has a small step there. Look at those places in the
+  plot.
 - **track width**: should fit the circuit (racing circuits are mostly
   10–20 m wide). Much too narrow can mean a wrong half width.
 - **game** lines (LMU only): LMU reports its own edge, which is the white
@@ -493,7 +502,12 @@ in). `source` has the same fields as in a layout; a lap that wasn't used is
    ones on the correct side).
 2. Each edge lap is resampled every 0.25 m. The direction of travel is
    taken over ±1.5 m, and every point is moved sideways by the half width:
-   to the left on the left lap, to the right on the right lap.
+   to the left on the left lap, to the right on the right lap. Samples
+   below 1 m/s and in reverse gear are left out: reversing points the
+   direction of travel backwards and would move the points to the other
+   side. Each stretch driven forward is moved on its own; where a stretch
+   after reversing starts, the edge before it is cut back to that point
+   (by at most 30 m).
 3. The moved lines are resampled at `--spacing`.
 4. `align` (no scaling, no mirroring): it puts the centers of the driven
    and layout lines on top of each other and tries every whole degree of

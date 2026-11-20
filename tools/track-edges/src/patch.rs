@@ -12,8 +12,8 @@ use crate::data::{self, Layout};
 use crate::geom::{Index, P, length};
 use crate::turns::Centre;
 use crate::{
-    check_sides, checks, data_dir, edge_from, files_of, header, lap, load, required, source_info,
-    write_svg,
+    check_sides, checks, data_dir, edge_from, files_of, header, lap, load, required, reversal_note,
+    source_info, write_svg,
 };
 
 /// A driven point this close to the layout's edge is on it, meters.
@@ -189,8 +189,8 @@ pub fn patch(args: &[String]) -> Result<(), String> {
 
     // at the layout's point spacing; the layout's points outside the
     // stretch stay as they are
-    let left_d = edge_from(ll, 1.0, half, base.spacing_m);
-    let right_d = edge_from(rl, -1.0, half, base.spacing_m);
+    let (left_d, left_rev) = edge_from(ll, 1.0, half, base.spacing_m);
+    let (right_d, right_rev) = edge_from(rl, -1.0, half, base.spacing_m);
     let (left, ls) = splice(&base.left, &left_d, "left", base.spacing_m)?;
     let (right, rs) = splice(&base.right, &right_d, "right", base.spacing_m)?;
 
@@ -209,6 +209,8 @@ pub fn patch(args: &[String]) -> Result<(), String> {
         length(&base.left),
         length(&base.right)
     ));
+    report.extend(reversal_note("left", &left_rev));
+    report.extend(reversal_note("right", &right_rev));
     let edge_laps = [("left", left_i), ("right", right_i)];
     report.extend(checks(
         &r,

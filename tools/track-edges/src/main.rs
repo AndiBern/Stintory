@@ -88,6 +88,8 @@ struct LapInfo {
     /// Brake and throttle (0–1) at each position, NaN without data
     brake: Vec<f64>,
     throttle: Vec<f64>,
+    /// Gear at each position (-1 reverse), NaN without data
+    gear: Vec<f64>,
     /// Surface under each wheel (FL, FR, RL, RR) at each position: true =
     /// off the tarmac (kerb, grass, gravel …); None if the game has no
     /// such channel
@@ -225,10 +227,12 @@ fn load(files: Vec<PathBuf>) -> Result<Recording, String> {
                     .and_then(surface_channels)
                     .map_or((&[][..], -1), |(_, t, k)| (t, k));
                 let (brake_ch, throttle_ch) = (ch(names::BRAKE), ch(names::THROTTLE));
+                let gear_ch = ch(names::GEAR);
                 let mut pos = Vec::new();
                 let mut speed = Vec::new();
                 let mut brake = Vec::new();
                 let mut throttle = Vec::new();
+                let mut gear = Vec::new();
                 let mut off: [Vec<bool>; 4] = Default::default();
                 let mut kerb: [Vec<bool>; 4] = Default::default();
                 for i in 0..x.len().min(y.len()) {
@@ -237,6 +241,7 @@ fn load(files: Vec<PathBuf>) -> Result<Recording, String> {
                         speed.push(v.get(i).copied().unwrap_or(f64::NAN));
                         brake.push(brake_ch.get(i).copied().unwrap_or(f64::NAN));
                         throttle.push(throttle_ch.get(i).copied().unwrap_or(f64::NAN));
+                        gear.push(gear_ch.get(i).copied().unwrap_or(f64::NAN));
                         if let Some(w) = &surface {
                             for k in 0..4 {
                                 let s = w[k].get(i).copied().unwrap_or(f64::NAN);
@@ -261,6 +266,7 @@ fn load(files: Vec<PathBuf>) -> Result<Recording, String> {
                     speed,
                     brake,
                     throttle,
+                    gear,
                     off_tarmac: surface.is_some().then_some(off),
                     kerb: surface.is_some().then_some(kerb),
                 });
@@ -331,30 +337,85 @@ fn arg<T: std::str::FromStr>(args: &[String], name: &str) -> Result<Option<T>, S
 }
 
 /// Edge line from a lap driven with the tyres on the line: the car's path
-/// moved sideways by the half width (to the left for the left edge).
-fn edge_from(lap: &LapInfo, side: f64, half_width: f64, spacing: f64) -> Vec<P> {
-    let moving: Vec<P> = lap
-        .pos
-        .iter()
-        .zip(&lap.speed)
-        .filter(|(_, v)| !v.is_finite() || **v > 1.0)
-        .map(|(p, _)| *p)
-        .collect();
-    // fine, even spacing first so the direction is taken over ~1.5 m
-    let fine = resample(&moving, 0.25);
-    let dir = tangents(&fine, 6);
-    let shifted: Vec<P> = fine
-        .iter()
-        .zip(&dir)
-        .map(|(p, t)| {
-            let n = left_normal(*t);
-            [
-                p[0] + side * half_width * n[0],
-                p[1] + side * half_width * n[1],
-            ]
-        })
-        .collect();
-    resample(&shifted, spacing)
+/// moved sideways by the half width (to the left for the left edge). Also
+/// the metres along the edge where the car had reversed.
+///
+/// While reversing, the direction of travel points backwards and the side
+/// would flip, so the samples in reverse gear are left out and each stretch
+/// driven forward gets its own edge. Where the car went on after reversing,
+/// its edge replaces what the stretch before it went beyond that point:
+/// the car was reversed because it couldn't stay on the line.
+fn edge_from(lap: &LapInfo, side: f64, half_width: f64, spacing: f64) -> (Vec<P>, Vec<f64>) {
+    let mut out: Vec<P> = Vec::new();
+    let mut reversals = Vec::new();
+    for run in forward_runs(lap) {
+        // fine, even spacing first so the direction is taken over ~1.5 m
+        let fine = resample(&run, 0.25);
+        if fine.len() < 2 {
+            continue;
+        }
+        let dir = tangents(&fine, 6);
+        let shifted: Vec<P> = fine
+            .iter()
+            .zip(&dir)
+            .map(|(p, t)| {
+                let n = left_normal(*t);
+                [
+                    p[0] + side * half_width * n[0],
+                    p[1] + side * half_width * n[1],
+                ]
+            })
+            .collect();
+        if !out.is_empty() {
+            let (start, ahead) = (shifted[0], dir[0]);
+            let mut cut = 0.0;
+            while out.len() > 1
+                && cut < MAX_REVERSE_M
+                && dot(sub(out[out.len() - 1], start), ahead) > 0.0
+            {
+                let p = out.pop().expect("more than one point");
+                cut += dist(p, out[out.len() - 1]);
+            }
+            reversals.push(length(&out));
+        }
+        out.extend(shifted);
+    }
+    (resample(&out, spacing), reversals)
+}
+
+/// How far back a stretch driven after reversing may replace the edge.
+const MAX_REVERSE_M: f64 = 30.0;
+
+/// The stretches of a lap driven forward: the moving samples, split where
+/// the car was in reverse gear.
+fn forward_runs(lap: &LapInfo) -> Vec<Vec<P>> {
+    let mut runs: Vec<Vec<P>> = vec![Vec::new()];
+    for (i, &p) in lap.pos.iter().enumerate() {
+        if lap.gear.get(i).is_some_and(|g| *g < 0.0) {
+            if runs.last().is_some_and(|r| !r.is_empty()) {
+                runs.push(Vec::new());
+            }
+            continue;
+        }
+        let v = lap.speed[i];
+        if !v.is_finite() || v > 1.0 {
+            runs.last_mut().expect("one run").push(p);
+        }
+    }
+    runs.retain(|r| r.len() >= 2);
+    runs
+}
+
+/// Report line for the places where an edge lap reversed.
+fn reversal_note(name: &str, reversals: &[f64]) -> Option<String> {
+    (!reversals.is_empty()).then(|| {
+        let at: Vec<String> = reversals.iter().map(|m| format!("{m:.0} m")).collect();
+        format!(
+            "{name} lap: reversed at {} (along the edge); the edge there follows the drive after \
+             reversing: check it in the plot",
+            at.join(", ")
+        )
+    })
 }
 
 fn stats(v: &[f64]) -> String {
@@ -584,8 +645,8 @@ fn build(args: &[String]) -> Result<(), String> {
     }
     check_sides(ll, rl, left_i, right_i)?;
 
-    let left = edge_from(ll, 1.0, half, spacing);
-    let right = edge_from(rl, -1.0, half, spacing);
+    let (left, left_rev) = edge_from(ll, 1.0, half, spacing);
+    let (right, right_rev) = edge_from(rl, -1.0, half, spacing);
 
     let mut report = vec![header(session)];
     report.push(format!(
@@ -601,6 +662,8 @@ fn build(args: &[String]) -> Result<(), String> {
         gap(&left),
         gap(&right)
     ));
+    report.extend(reversal_note("left", &left_rev));
+    report.extend(reversal_note("right", &right_rev));
     let edge_laps = [("left", left_i), ("right", right_i)];
     report.extend(checks(
         &r,
@@ -728,6 +791,12 @@ fn align_cmd(args: &[String]) -> Result<(), String> {
     // driven edges at 1 m, in this game's plane
     let driven_left = ll.map(|l| edge_from(l, 1.0, half, 1.0));
     let driven_right = rl.map(|l| edge_from(l, -1.0, half, 1.0));
+    let notes: Vec<String> = [("left", &driven_left), ("right", &driven_right)]
+        .into_iter()
+        .filter_map(|(name, e)| e.as_ref().and_then(|e| reversal_note(name, &e.1)))
+        .collect();
+    let driven_left = driven_left.map(|e| e.0);
+    let driven_right = driven_right.map(|e| e.0);
     let mut named: Vec<(&str, align::Pair<'_>)> = Vec::new();
     if let Some(d) = &driven_left {
         named.push((
@@ -771,6 +840,7 @@ fn align_cmd(args: &[String]) -> Result<(), String> {
 
     let to_game = to_layout.inverse();
     let mut report = vec![header(session)];
+    report.extend(notes);
     report.push(format!(
         "layout: {id} · {} (driven in {})",
         layout.name,
@@ -862,4 +932,75 @@ fn align_cmd(args: &[String]) -> Result<(), String> {
         &right,
         &report,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A lap through `pos` at 5 m/s, in `gear` at each sample.
+    fn lap(pos: Vec<P>, gear: Vec<f64>) -> LapInfo {
+        let n = pos.len();
+        LapInfo {
+            session: 0,
+            number: 1,
+            flags: LapFlags::default(),
+            time_s: 0.0,
+            pos,
+            speed: vec![5.0; n],
+            brake: vec![f64::NAN; n],
+            throttle: vec![f64::NAN; n],
+            gear,
+            off_tarmac: None,
+            kerb: None,
+        }
+    }
+
+    fn line(from: P, to: P, step: f64) -> Vec<P> {
+        let n = (dist(from, to) / step).round() as usize;
+        (0..n)
+            .map(|i| {
+                let f = i as f64 / n as f64;
+                [
+                    from[0] + (to[0] - from[0]) * f,
+                    from[1] + (to[1] - from[1]) * f,
+                ]
+            })
+            .collect()
+    }
+
+    #[test]
+    fn edge_without_reversing() {
+        let pos = line([0.0, 0.0], [100.0, 0.0], 0.05);
+        let n = pos.len();
+        let (edge, rev) = edge_from(&lap(pos, vec![2.0; n]), 1.0, 1.0, 1.0);
+        assert!(rev.is_empty());
+        assert!(edge.iter().all(|p| (p[1] - 1.0).abs() < 1e-9));
+        assert!((length(&edge) - 99.95).abs() < 1.0);
+    }
+
+    #[test]
+    fn reversing_keeps_the_side_and_the_drive_after_it() {
+        // forward to x = 50, running 0.6 m wide over the last 4 m, back to
+        // x = 46 in reverse gear, then on along the line
+        let mut pos = line([0.0, 0.0], [46.0, 0.0], 0.05);
+        pos.extend(line([46.0, 0.0], [50.0, -0.6], 0.05));
+        let fwd = pos.len();
+        pos.extend(line([50.0, -0.6], [46.0, 0.0], 0.05));
+        let back = pos.len() - fwd;
+        pos.extend(line([46.0, 0.0], [100.0, 0.0], 0.05));
+        let mut gear = vec![2.0; pos.len()];
+        gear[fwd..fwd + back].fill(-1.0);
+        let (edge, rev) = edge_from(&lap(pos, gear), 1.0, 1.0, 1.0);
+
+        assert_eq!(rev.len(), 1);
+        assert!((rev[0] - 46.0).abs() < 1.0, "reversed at {}", rev[0]);
+        // on the left line all the way, never back and never to the right
+        for w in edge.windows(2) {
+            assert!(w[1][0] > w[0][0], "goes back at {:?}", w[1]);
+        }
+        let worst = edge.iter().map(|p| (p[1] - 1.0).abs()).fold(0.0, f64::max);
+        assert!(worst < 0.15, "up to {worst} m off the line");
+        assert!((length(&edge) - 100.0).abs() < 1.5);
+    }
 }
