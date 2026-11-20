@@ -234,6 +234,50 @@
       "track_name": "Circuit de la Sarthe (13.62 km)"
     }
   },
+  "lmu:circuit_de_la_sarthe_mulsanne:13561": {
+    "fit": null,
+    "layout": "le-mans-mulsanne",
+    "rotation_deg": 0.0,
+    "shift_m": [
+      0.0,
+      0.0
+    ],
+    "source": {
+      "base_layout": "le-mans",
+      "car": "BMW M4 LMGT3",
+      "date": "2026-11-20",
+      "files": [
+        "lmu-le-mans-mulsanne-patch.syraw"
+      ],
+      "game": "lmu",
+      "half_width_m": 1.0,
+      "left_lap": {
+        "lap": 0,
+        "session": 0
+      },
+      "method": "le-mans with stretches of each edge driven",
+      "places": {
+        "left": [
+          1,
+          2
+        ],
+        "right": [
+          1,
+          2
+        ]
+      },
+      "replaced_m": {
+        "left": 578.0,
+        "right": 557.0
+      },
+      "right_lap": {
+        "lap": 1,
+        "session": 0
+      },
+      "track_key": "lmu:circuit_de_la_sarthe_mulsanne:13561",
+      "track_name": "Circuit de la Sarthe Mulsanne (13.56 km)"
+    }
+  },
   "lmu:michelin_raceway_road_atlanta:4083": {
     "fit": null,
     "layout": "road-atlanta",
