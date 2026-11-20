@@ -338,16 +338,17 @@ address).
 
 ## 9. A variant of a layout
 
-Some tracks have layouts that differ on one stretch only, like Monza's Curva
-Grande layout, which leaves out the first chicane. For such a variant only
-that stretch has to be driven: `patch` copies a layout and replaces the
-stretch of each edge with the driven one.
+Some tracks have layouts that differ on a few stretches only, like Monza's
+Curva Grande layout, which leaves out the first chicane, or Le Mans with
+the Mulsanne chicanes left out. For such a variant only those stretches
+have to be driven: `patch` copies a layout and replaces the stretches of
+each edge with the driven ones.
 
-1. Drive the stretch that differs with the left tyres on the left line, and
-   once with the right tyres on the right line, as in section 1. Start on
-   the line at least 30 m before the stretch and stay on it at least 30 m
-   after. The rest of the lap doesn't matter: an out-lap or an unfinished lap
-   is fine.
+1. Drive the stretches that differ with the left tires on the left line,
+   and once with the right tires on the right line, as in section 1. Start
+   on the line at least 30 m before each stretch and stay on it at least
+   30 m after. The rest of the lap doesn't matter: an out-lap or an
+   unfinished lap is fine.
 2. Find the laps with `laps`.
 3. Patch:
 
@@ -359,25 +360,52 @@ cargo run --release -p sy-track-edges -- patch telemetry_examples/LMU/lmu-….sy
 ```
 
 ```text
-left edge: 228 m of monza-gp replaced by 189 m driven (up to 34.4 m away from it)
-right edge: 228 m of monza-gp replaced by 189 m driven (up to 36.5 m away from it)
+left edge: 1 place: 1 at 927 m (up to 34.4 m away)
+right edge: 1 place: 1 at 925 m (up to 36.5 m away)
+left edge, place 1: 263 m of monza-gp replaced by 224 m driven (up to 34.4 m away from it)
+right edge, place 1: 259 m of monza-gp replaced by 220 m driven (up to 36.5 m away from it)
 …
 turns: 9 of 11 taken over; not on this layout: turn-01 Prima Variante, turn-02 Prima Variante
 ```
 
-On each edge, the stretch is where the driven line leaves the layout's line
-by more than 3 m, between points where it is on the layout's line (within
-0.5 m) for at least 30 m. The tool stops if there is no such stretch or more
-than one. The joins aren't right where the lines part: the layout's edge
+On each edge, a place to patch is where the driven line leaves the layout's
+line by more than 3 m, between points where it is on the layout's line
+(within 0.5 m) for at least 30 m. The tool numbers the places on each edge
+in the layout's order from its start line and lists them:
+
+```text
+left edge: 4 places: 1 at 4057 m (up to 46.8 m away), 2 at 6013 m (up to 53.8 m away), 3 at 8786 m (up to 6.7 m away), 4 at 10284 m (up to 7.4 m away)
+right edge: 2 places: 1 at 4016 m (up to 51.9 m away), 2 at 5996 m (up to 49.2 m away)
+```
+
+If an edge has exactly one place, that one is patched. If it has more, the
+tool stops, and with `--svg` it writes the plot of the old layout with
+the places marked: each place number in its own color, with a ring and its
+number, and the driven stretch drawn thick. Where the two edges' places with
+the same number are apart, they get separate marks (`left 3`). Then choose
+the places with:
+
+| Option | Meaning |
+|---|---|
+| `--places 1,2` | the places to patch on both edges |
+| `--left-places 1,2,4`, `--right-places 1,2` | per edge, where the edges have different places (e.g. a stretch where one lap drifted off the line). Both override `--places` for their edge |
+
+Places that aren't chosen keep the old layout's edge, so a place where a lap
+only drifted off the line is simply left out. In the plot of the new layout,
+the chosen places are drawn solid and the others dashed. The tool stops if
+there is no place on an edge, a chosen place doesn't exist, or two chosen
+places are too close together for both joins.
+
+The joins aren't right where the lines part: the layout's edge
 often bends off a few meters earlier, and the driven line comes back slowly.
 Each join goes where the two lines are within 0.1 m of each other, at least
-5 m away from the stretch (or where they are closest), and blends from one
-into the other over 10 m. Outside the stretch, the new layout's points are
-the old layout's. The recording has to be from the game the layout was driven in,
+5 m away from the place (or where they are closest), and blends from one
+into the other over 10 m. Outside the chosen places, the new layout's points
+are the old layout's. The recording has to be from the game the layout was driven in,
 because the layout is in that game's coordinates.
 
 The new layout gets the turns of the old one whose apex is on it (within
-3 m of its center line); positions in the replaced stretch are moved onto
+3 m of its center line); positions in a replaced stretch are moved onto
 the new center line. The sector starts are the old layout's: run `turns`
 with recordings of the variant to work them out for it. A turn whose
 approach is the same as on the old layout can keep its sector start. The
@@ -443,8 +471,9 @@ points are in centimeter steps, one per line. `date` is the day the session
 started (UTC).
 
 A layout made with `patch` has `base_layout` (the layout it was copied
-from) and `replaced_m` (the meters replaced on each edge) in `source`; the
-car, laps and files there are those of the stretch driven.
+from), `replaced_m` (the meters replaced on each edge, all places together)
+and `places` (the numbers of the places patched on each edge) in `source`;
+the car, laps and files there are those of the stretches driven.
 
 `turns` are in the order of the layout from its start line. Their positions
 are points on the center line, in the layout's coordinates like the edges:

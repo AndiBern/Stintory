@@ -37,7 +37,9 @@ usage:
                     [--data <dir>] [--svg <check.svg>]
   track-edges turns <file.syraw>... --layout <id> [--data <dir>]
   track-edges patch <file.syraw>... --from <id> --layout <id> --left <lap> --right <lap>
-                    --half-width <m> [--name <text>] [--replace] [--data <dir>] [--svg <check.svg>]
+                    --half-width <m> [--places <n,n,...>] [--left-places <n,n,...>]
+                    [--right-places <n,n,...>] [--name <text>] [--replace] [--data <dir>]
+                    [--svg <check.svg>]
   track-edges view  [<file.syraw>...] --layout <id> [--half-width <m>] [--data <dir>] [--port <n>]
 
 <lap> is the number in the first column of `track-edges laps`.
@@ -574,8 +576,8 @@ fn write_svg(
     r: &Recording,
     track_key: &str,
     edge_laps: &[(&str, usize)],
-    left: &[P],
-    right: &[P],
+    [left, right]: [&[P]; 2],
+    marks: &[svg::Mark],
     report: &[String],
 ) -> Result<(), String> {
     if let Some(path) = arg::<PathBuf>(args, "--svg")? {
@@ -583,7 +585,7 @@ fn write_svg(
             .map(|l| l.pos.as_slice())
             .collect();
         let game: Vec<P> = r.game_edges.iter().map(|e| e.point).collect();
-        std::fs::write(&path, svg::render(left, right, &laps, &game, report))
+        std::fs::write(&path, svg::render(left, right, &laps, &game, marks, report))
             .map_err(|e| format!("{}: {e}", path.display()))?;
         println!("wrote {}", path.display());
     }
@@ -738,8 +740,8 @@ fn build(args: &[String]) -> Result<(), String> {
         &r,
         &session.track_key,
         &edge_laps,
-        &left,
-        &right,
+        [&left, &right],
+        &[],
         &report,
     )
 }
@@ -928,8 +930,8 @@ fn align_cmd(args: &[String]) -> Result<(), String> {
         &r,
         &session.track_key,
         &edge_laps,
-        &left,
-        &right,
+        [&left, &right],
+        &[],
         &report,
     )
 }
