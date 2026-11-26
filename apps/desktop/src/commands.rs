@@ -11,8 +11,8 @@ use sy_analysis::{DEFAULT_STEP_M, MIN_STEP_M};
 use sy_capture::pipeline::{self, RunOptions};
 use sy_model::api::{
     AppInfo, BackendKind, CompareData, CompareRequest, ConditionsView, ExportRequest, ExportResult,
-    F1CaptureSettings, ImportProgress, ImportResult, LapSummary, LmuCaptureSettings, McpCommand,
-    OriginView, ProtonBridgeSettings, REFERENCE_LAPS_MAX, RecorderStatus, ReferenceLap,
+    F1CaptureSettings, ImportProgress, ImportResult, LapSetup, LapSummary, LmuCaptureSettings,
+    McpCommand, OriginView, ProtonBridgeSettings, REFERENCE_LAPS_MAX, RecorderStatus, ReferenceLap,
     ReferenceScope, SessionDetail, SessionSummary, Settings, SyncStatus,
 };
 use sy_model::{Lap, LapId, LapTelemetry, Origin, SessionId};
@@ -161,8 +161,15 @@ pub async fn compare_laps(
 }
 
 /// A lap to compare: metadata, telemetry, who drove it (if not the user)
-/// and its session's track key.
-pub(crate) type ComparisonLap = (Lap, LapTelemetry, Option<String>, String);
+/// and its session's track key and setup.
+pub(crate) struct ComparisonLap {
+    lap: Lap,
+    telemetry: LapTelemetry,
+    driver: Option<String>,
+    track_key: String,
+    setup: Option<LapSetup>,
+    fixed_setup: bool,
+}
 
 /// Loads laps for a comparison.
 pub(crate) fn comparison_laps(
@@ -173,12 +180,27 @@ pub(crate) fn comparison_laps(
         .map(|id| {
             let lap = store.lap(id)?;
             let session = store.session(lap.session_id)?;
+            // kept copies of shared laps: the lap's own setup only
+            let session_setup = match &session.origin {
+                Origin::Synced { .. } => None,
+                Origin::Own | Origin::Imported { .. } => session.setup.as_ref(),
+            };
+            let setup =
+                sy_analysis::setup::lap_setup(session.game, lap.setup.as_ref(), session_setup);
+            let fixed_setup = sy_analysis::setup::fixed_setup(session.session_info.as_ref());
             let driver = match session.origin {
                 Origin::Own => None,
                 Origin::Imported { driver_name } => driver_name,
                 Origin::Synced { owner, .. } => Some(owner),
             };
-            Ok((lap, store.lap_telemetry(id)?, driver, session.track_key))
+            Ok(ComparisonLap {
+                telemetry: store.lap_telemetry(id)?,
+                lap,
+                driver,
+                track_key: session.track_key,
+                setup,
+                fixed_setup,
+            })
         })
         .collect()
 }
@@ -188,12 +210,14 @@ pub(crate) fn compare_loaded(
     laps: &[ComparisonLap],
     step_m: f32,
 ) -> Result<CompareData, sy_analysis::AnalysisError> {
-    let refs: Vec<_> = laps.iter().map(|(l, t, _, _)| (l, t)).collect();
-    let track = laps.first().map(|(_, _, _, k)| k.as_str());
+    let refs: Vec<_> = laps.iter().map(|l| (&l.lap, &l.telemetry)).collect();
+    let track = laps.first().map(|l| l.track_key.as_str());
     let mut data = sy_analysis::compare_on_track(&refs, step_m, track)?;
-    for (trace, (_, _, driver, track_key)) in data.laps.iter_mut().zip(laps) {
-        trace.driver = driver.clone();
-        trace.track_key = track_key.clone();
+    for (trace, l) in data.laps.iter_mut().zip(laps) {
+        trace.driver.clone_from(&l.driver);
+        trace.track_key.clone_from(&l.track_key);
+        trace.setup.clone_from(&l.setup);
+        trace.fixed_setup = l.fixed_setup;
     }
     Ok(data)
 }
