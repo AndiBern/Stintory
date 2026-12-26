@@ -5,6 +5,7 @@ import type {
 	AppInfo,
 	CompareData,
 	CompareRequest,
+	DrivenArea,
 	ExportRequest,
 	ExportResult,
 	F1CaptureSettings,
@@ -65,6 +66,11 @@ export interface ApiClient {
 	getSession(id: string, owner?: string): Promise<SessionDetail>;
 	deleteSession(id: string): Promise<void>;
 	compareLaps(request: CompareRequest): Promise<CompareData>;
+	/**
+	 * The area the user drove on a track, from their own valid laps; null if
+	 * there are too few, or the game's positions aren't good enough for it.
+	 */
+	drivenArea(trackKey: string): Promise<DrivenArea | null>;
 	/**
 	 * Laps to compare with for a track and car, fastest first: the user's own
 	 * (recorded and imported) and those others shared with them.

@@ -9,13 +9,13 @@
 
 use axum::Json;
 use axum::body::Body;
-use axum::extract::{Path, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use deadpool_postgres::GenericClient;
 use sy_analysis::{DEFAULT_STEP_M, MIN_STEP_M};
 use sy_model::api::{
-    AppInfo, BackendKind, CompareData, CompareRequest, ConditionsView, ImportResult, LapSummary,
-    SessionDetail, SessionSummary,
+    AppInfo, BackendKind, CompareData, CompareRequest, ConditionsView, DrivenArea, ImportResult,
+    LapSummary, SessionDetail, SessionSummary,
 };
 use sy_model::bundle::BundleReader;
 use sy_model::{GameId, Lap, LapId, LapTelemetry, Origin, Session, SessionId};
@@ -274,6 +274,58 @@ pub async fn compare(
     })
     .await??;
     Ok(Json(data))
+}
+
+/// `GET /driven-area?track=`
+#[derive(Debug, serde::Deserialize)]
+pub struct DrivenAreaQuery {
+    /// Canonical track key
+    pub track: String,
+}
+
+/// The area the user drove on a track, from their own recorded laps only
+/// (no imported laps, none others share); null if there are too few.
+pub async fn driven_area(
+    State(state): State<SharedState>,
+    Auth(session): Auth,
+    Query(q): Query<DrivenAreaQuery>,
+) -> ApiResult<Json<Option<DrivenArea>>> {
+    if !sy_analysis::has_driven_area(&q.track) {
+        return Ok(Json(None));
+    }
+    let hashes = state
+        .conn()
+        .await?
+        .query(
+            &format!(
+                "SELECT l.blob_hash
+                 FROM laps l
+                 JOIN sessions s ON s.owner_id = l.owner_id AND s.id = l.session_id
+                 WHERE l.owner_id = $1 AND s.track_key = $2 AND s.origin->>'kind' = 'own'
+                   AND l.lap_time_ms IS NOT NULL AND {CLEAN_LAP}
+                 ORDER BY s.started_at DESC, l.number DESC, l.id
+                 LIMIT $3"
+            ),
+            &[
+                &session.user.id,
+                &q.track,
+                &(sy_analysis::DRIVEN_AREA_MAX_LAPS as i64),
+            ],
+        )
+        .await?
+        .iter()
+        .map(|r| parse(r.get(0), "laps.blob_hash"))
+        .collect::<ApiResult<Vec<_>>>()?;
+    let area = tokio::task::spawn_blocking(move || {
+        sy_analysis::driven_area(&hashes, |h| {
+            state
+                .blobs
+                .get(h)
+                .inspect_err(|e| tracing::warn!(error = %e, "lap for the driven area"))
+        })
+    })
+    .await?;
+    Ok(Json(area.map(std::sync::Arc::unwrap_or_clone)))
 }
 
 // ----- storing ----------------------------------------------------------

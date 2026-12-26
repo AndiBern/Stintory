@@ -400,6 +400,19 @@ pub struct CompareData {
     pub turns: Option<TurnReport>,
 }
 
+/// The area the user drove on a track, from their own valid laps: shown
+/// where Stintory has no edge lines. Positions as in `pos_x`, `pos_y`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrivenArea {
+    /// Number of laps it's made of
+    pub laps: u32,
+    /// Left border, along the lap
+    pub left: Vec<[f32; 2]>,
+    /// Right border, as many points as the left one
+    pub right: Vec<[f32; 2]>,
+}
+
 /// Direction of a turn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

@@ -133,6 +133,7 @@ pub fn run() {
             commands::delete_session,
             commands::compare_laps,
             commands::reference_laps,
+            commands::driven_area,
             commands::import_files,
             commands::export_bundle,
             commands::export_csv,

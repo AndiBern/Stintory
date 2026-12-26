@@ -197,6 +197,7 @@ fn api() -> Router<SharedState> {
             get(data::get_session).delete(data::delete_session),
         )
         .route("/analysis/compare", post(data::compare))
+        .route("/driven-area", get(data::driven_area))
         // teams
         .route("/teams", get(teams::list).post(teams::create))
         .route(

@@ -146,6 +146,17 @@ export interface LapTrace {
 	fixedSetup?: boolean;
 }
 
+/**
+ * The area the user drove on a track, from their own valid laps, in the
+ * game's coordinates (pos_x, pos_y).
+ */
+export interface DrivenArea {
+	/** number of laps it's made of */
+	laps: number;
+	left: [number, number][];
+	right: [number, number][];
+}
+
 /** A lap's car setup as a list of settings, in the game's order. */
 export interface LapSetup {
 	/**

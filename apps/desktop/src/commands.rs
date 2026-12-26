@@ -10,10 +10,11 @@ use serde::Serialize;
 use sy_analysis::{DEFAULT_STEP_M, MIN_STEP_M};
 use sy_capture::pipeline::{self, RunOptions};
 use sy_model::api::{
-    AppInfo, BackendKind, CompareData, CompareRequest, ConditionsView, ExportRequest, ExportResult,
-    F1CaptureSettings, ImportProgress, ImportResult, LapSetup, LapSummary, LmuCaptureSettings,
-    McpCommand, OriginView, ProtonBridgeSettings, REFERENCE_LAPS_MAX, RecorderStatus, ReferenceLap,
-    ReferenceScope, SessionDetail, SessionSummary, Settings, SyncStatus,
+    AppInfo, BackendKind, CompareData, CompareRequest, ConditionsView, DrivenArea, ExportRequest,
+    ExportResult, F1CaptureSettings, ImportProgress, ImportResult, LapSetup, LapSummary,
+    LmuCaptureSettings, McpCommand, OriginView, ProtonBridgeSettings, REFERENCE_LAPS_MAX,
+    RecorderStatus, ReferenceLap, ReferenceScope, SessionDetail, SessionSummary, Settings,
+    SyncStatus,
 };
 use sy_model::{Lap, LapId, LapTelemetry, Origin, SessionId};
 use sy_source_iracing::IbtSource;
@@ -250,6 +251,35 @@ pub async fn reference_laps(
             })
     };
     Ok(merge_reference_laps(local, remote.unwrap_or_default()))
+}
+
+/// The area the user drove on a track, from their own recorded laps only
+/// (no imported or shared laps); None if there are too few.
+#[tauri::command]
+pub async fn driven_area(
+    state: State<'_, AppState>,
+    track_key: String,
+) -> CmdResult<Option<DrivenArea>> {
+    if !sy_analysis::has_driven_area(&track_key) {
+        return Ok(None);
+    }
+    let (hashes, blobs) = state
+        .with_store(move |store| {
+            let hashes = store.own_lap_files(&track_key, sy_analysis::DRIVEN_AREA_MAX_LAPS)?;
+            Ok((hashes, store.blobs().clone()))
+        })
+        .await?;
+    // without the store, so that recording isn't held up
+    let area = tauri::async_runtime::spawn_blocking(move || {
+        sy_analysis::driven_area(&hashes, |h| {
+            blobs
+                .get(h)
+                .inspect_err(|e| tracing::warn!(error = %e, "lap for the driven area"))
+        })
+    })
+    .await
+    .expect("driven area task panicked");
+    Ok(area.map(Arc::unwrap_or_clone))
 }
 
 /// Local laps plus those only on the server, fastest first. A kept copy

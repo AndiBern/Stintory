@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import games from '../../../../assets/tracks/games.json';
-import { hasEdges, loadEdges, place } from './track-edges.ts';
+import { drivenBorders, hasEdges, loadEdges, place } from './track-edges.ts';
 
 describe('place', () => {
 	it('turns counter-clockwise, then moves', () => {
@@ -21,6 +21,22 @@ describe('place', () => {
 			{ layout: 'x', rotation_deg: 0, shift_m: [0, 0] }
 		);
 		expect([...p]).toEqual([3, 4, -5, 6]);
+	});
+});
+
+describe('drivenBorders', () => {
+	it('lists both borders as x, y pairs', () => {
+		const b = drivenBorders({
+			laps: 5,
+			left: [
+				[1, 2],
+				[3, 4]
+			],
+			right: [[5, 6]]
+		});
+		expect(b.laps).toBe(5);
+		expect([...b.left]).toEqual([1, 2, 3, 4]);
+		expect([...b.right]).toEqual([5, 6]);
 	});
 });
 

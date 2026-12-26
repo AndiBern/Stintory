@@ -10,12 +10,14 @@
 //! - [`turns`]: finds the turns and measures braking, lowest speed,
 //!   throttle and time lost in each.
 //! - [`lap_conditions`]: weather, fuel and tyres of one lap.
+//! - [`driven_area`]: the part of a track the driver used, from their laps.
 //! - [`setup`]: car setups as lists of settings, to put them side by side.
 //!
 //! Used by both the desktop backend and sy-server, so the analysis exists
 //! exactly once.
 
 mod conditions;
+mod driven;
 pub mod setup;
 mod turns;
 
@@ -28,6 +30,7 @@ use sy_model::{ChannelData, Lap, LapTelemetry, Unit};
 pub use conditions::{
     CompoundNames, is_conditions_channel, lap_conditions, lap_conditions_named, laps_conditions,
 };
+pub use driven::{DRIVEN_AREA_MAX_LAPS, DRIVEN_AREA_MIN_LAPS, driven_area, has_driven_area};
 pub use turns::{turns, turns_on_track};
 
 /// Default grid resolution in metres.

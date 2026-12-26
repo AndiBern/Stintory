@@ -8,6 +8,7 @@
  * layouts are loaded when a track needs them.
  */
 
+import type { DrivenArea } from '#lib/api/index.ts';
 import games from '../../../../assets/tracks/games.json';
 
 /** A game's entry in games.json. */
@@ -26,7 +27,7 @@ export interface Layout {
 	right: [number, number][];
 }
 
-/** The edges in a game's coordinates (pos_x, pos_y), as x, y pairs. */
+/** Two borders in a game's coordinates (pos_x, pos_y), as x, y pairs. */
 export interface TrackEdges {
 	left: Float64Array;
 	right: Float64Array;
@@ -63,6 +64,20 @@ export function place(line: [number, number][], entry: TrackEntry): Float64Array
 		out[2 * i + 1] = x * s + y * c + dy;
 	});
 	return out;
+}
+
+/** The area the user drove, for tracks without edge lines. */
+export interface DrivenBorders extends TrackEdges {
+	/** number of laps it's made of */
+	laps: number;
+}
+
+export function drivenBorders(area: DrivenArea): DrivenBorders {
+	return {
+		laps: area.laps,
+		left: Float64Array.from(area.left.flat()),
+		right: Float64Array.from(area.right.flat())
+	};
 }
 
 const cache = new Map<string, Promise<TrackEdges | null>>();

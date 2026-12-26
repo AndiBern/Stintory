@@ -9,8 +9,9 @@ turn analysis.
 - `games.json`: each game's track key → the layout it uses, plus the
   rotation and shift from the layout's coordinates to the game's
 
-A track without an entry in `games.json` has no edge lines, and its turns
-are found on the reference lap. The web UI (edge lines) and the `sy-tracks`
+A track without an entry in `games.json` has no edge lines (the compare map
+shows the area driven in the user's own laps instead, if there are enough),
+and its turns are found on the reference lap. The web UI (edge lines) and the `sy-tracks`
 crate (the turns for the turn analysis) take these files in when they're
 built.
 
