@@ -73,6 +73,9 @@ impl SyncError {
 fn install_crypto_provider() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
+        // deprecated only for its lack of post-quantum key exchange; the
+        // alternative (aws-lc-rs) needs more build tools
+        #[allow(deprecated)]
         let _ = rustls::crypto::ring::default_provider().install_default();
     });
 }
