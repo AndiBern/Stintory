@@ -408,7 +408,7 @@ The MVP is complete (version 0.2.0, November 2026): the core features of §2 wor
 
 | Component | License | Reason |
 |---|---|---|
-| `sy-server`, `apps/desktop`, `web/`, `sy-capture`, `sy-store`, `sy-sync`, `sy-analysis`, `sy-bridge`, `sy-mcp` | **AGPL-3.0-or-later** | Anyone who changes these and distributes them, or runs them as a network service, must publish their changes. Nobody can turn Stintory into a closed hosted service |
+| `sy-server`, `apps/desktop`, `web/`, `sy-capture`, `sy-store`, `sy-sync`, `sy-analysis`, `sy-bridge`, `sy-mcp`, `sy-tracks`, `tools/track-edges` | **AGPL-3.0-or-later** | Anyone who changes these and distributes them, or runs them as a network service, must publish their changes. Nobody can turn Stintory into a closed hosted service |
 | `sy-model` (incl. `.stintory` format), `sy-source-iracing`, `sy-source-f1`, `sy-source-lmu` | **MIT OR Apache-2.0** | Other tools can use the parsers and read/write the export format. That helps data portability and the format becomes a de-facto standard |
 
 Rules:

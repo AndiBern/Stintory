@@ -67,6 +67,14 @@ crate = "sy-bridge"
 allow = ["AGPL-3.0-or-later"]
 crate = "sy-mcp"
 
+[[licenses.exceptions]]
+allow = ["AGPL-3.0-or-later"]
+crate = "sy-tracks"
+
+[[licenses.exceptions]]
+allow = ["AGPL-3.0-or-later"]
+crate = "sy-track-edges"
+
 [bans]
 multiple-versions = "allow"
 wildcards = "deny"
