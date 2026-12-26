@@ -184,7 +184,7 @@ Nothing is shared until a user says so.
 
 ## AI assistants (MCP)
 
-An AI assistant can read your laps and the corner analysis and tell you
+An AI assistant can read your laps and the turn analysis and tell you
 where you lose time, for example Claude Code or any other client of the
 Model Context Protocol (MCP). The server offers an MCP endpoint at
 `https://laps.example.com/mcp`.
@@ -217,7 +217,7 @@ example: "Compare my last Snetterton laps with my best one.
 The assistant sees what you see in the web UI: your own sessions and laps
 and the laps others share with you. Its tools: `list_tracks`,
 `list_sessions`, `get_session`, `best_laps` (yours and shared, per track
-and car), `compare_laps` (corner by corner: time lost, braking point, apex
+and car), `compare_laps` (turn by turn: time lost, braking point, apex
 speed, throttle, exit speed) and `lap_telemetry` (traces of a part of a
 lap).
 

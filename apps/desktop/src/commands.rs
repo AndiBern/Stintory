@@ -10,10 +10,11 @@ use serde::Serialize;
 use sy_analysis::{DEFAULT_STEP_M, MIN_STEP_M};
 use sy_capture::pipeline::{self, RunOptions};
 use sy_model::api::{
-    AppInfo, BackendKind, CompareData, CompareRequest, ConditionsView, ExportRequest, ExportResult,
-    F1CaptureSettings, ImportProgress, ImportResult, LapSetup, LapSummary, LmuCaptureSettings,
-    McpCommand, OriginView, ProtonBridgeSettings, REFERENCE_LAPS_MAX, RecorderStatus, ReferenceLap,
-    ReferenceScope, SessionDetail, SessionSummary, Settings, SyncStatus,
+    AppInfo, BackendKind, CompareData, CompareRequest, ConditionsView, DrivenArea, ExportRequest,
+    ExportResult, F1CaptureSettings, ImportProgress, ImportResult, LapSetup, LapSummary,
+    LmuCaptureSettings, McpCommand, OriginView, ProtonBridgeSettings, REFERENCE_LAPS_MAX,
+    RecorderStatus, ReferenceLap, ReferenceScope, SessionDetail, SessionSummary, Settings,
+    SyncStatus,
 };
 use sy_model::{Lap, LapId, LapTelemetry, Origin, SessionId};
 use sy_source_iracing::IbtSource;
@@ -161,11 +162,12 @@ pub async fn compare_laps(
 }
 
 /// A lap to compare: metadata, telemetry, who drove it (if not the user)
-/// and its setup.
+/// and its session's track key and setup.
 pub(crate) struct ComparisonLap {
     lap: Lap,
     telemetry: LapTelemetry,
     driver: Option<String>,
+    track_key: String,
     setup: Option<LapSetup>,
     fixed_setup: bool,
 }
@@ -196,6 +198,7 @@ pub(crate) fn comparison_laps(
                 telemetry: store.lap_telemetry(id)?,
                 lap,
                 driver,
+                track_key: session.track_key,
                 setup,
                 fixed_setup,
             })
@@ -209,9 +212,11 @@ pub(crate) fn compare_loaded(
     step_m: f32,
 ) -> Result<CompareData, sy_analysis::AnalysisError> {
     let refs: Vec<_> = laps.iter().map(|l| (&l.lap, &l.telemetry)).collect();
-    let mut data = sy_analysis::compare(&refs, step_m)?;
+    let track = laps.first().map(|l| l.track_key.as_str());
+    let mut data = sy_analysis::compare_on_track(&refs, step_m, track)?;
     for (trace, l) in data.laps.iter_mut().zip(laps) {
         trace.driver.clone_from(&l.driver);
+        trace.track_key.clone_from(&l.track_key);
         trace.setup.clone_from(&l.setup);
         trace.fixed_setup = l.fixed_setup;
     }
@@ -246,6 +251,35 @@ pub async fn reference_laps(
             })
     };
     Ok(merge_reference_laps(local, remote.unwrap_or_default()))
+}
+
+/// The area the user drove on a track, from their own recorded laps only
+/// (no imported or shared laps); None if there are too few.
+#[tauri::command]
+pub async fn driven_area(
+    state: State<'_, AppState>,
+    track_key: String,
+) -> CmdResult<Option<DrivenArea>> {
+    if !sy_analysis::has_driven_area(&track_key) {
+        return Ok(None);
+    }
+    let (hashes, blobs) = state
+        .with_store(move |store| {
+            let hashes = store.own_lap_files(&track_key, sy_analysis::DRIVEN_AREA_MAX_LAPS)?;
+            Ok((hashes, store.blobs().clone()))
+        })
+        .await?;
+    // without the store, so that recording isn't held up
+    let area = tauri::async_runtime::spawn_blocking(move || {
+        sy_analysis::driven_area(&hashes, |h| {
+            blobs
+                .get(h)
+                .inspect_err(|e| tracing::warn!(error = %e, "lap for the driven area"))
+        })
+    })
+    .await
+    .expect("driven area task panicked");
+    Ok(area.map(Arc::unwrap_or_clone))
 }
 
 /// Local laps plus those only on the server, fastest first. A kept copy

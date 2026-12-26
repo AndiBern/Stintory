@@ -2,19 +2,19 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 /**
- * The corner list of the comparison page: one row per corner with the time
+ * The turn list of the comparison page: one row per turn with the time
  * a lap loses to the reference there and, in words, what it does
  * differently (braking, apex speed, throttle, exit).
  */
 
-import type { CompareData, Corner, CornerLapStats } from '#lib/api/index.ts';
+import type { CompareData, Turn, TurnLapStats } from '#lib/api/index.ts';
 
-export interface CornerRow {
-	corner: Corner;
+export interface TurnRow {
+	turn: Turn;
 	/** the lap's statistics */
-	lap: CornerLapStats;
+	lap: TurnLapStats;
 	/** the reference lap's statistics */
-	ref: CornerLapStats;
+	ref: TurnLapStats;
 	/** what the lap does differently from the reference */
 	notes: string[];
 }
@@ -25,22 +25,22 @@ const MIN_SPEED_KMH = 1;
 
 const kmh = (mps: number) => mps * 3.6;
 
-/** One row per corner for lap `k` (0 = the reference), in lap order. */
-export function cornerRows(data: CompareData, k: number): CornerRow[] {
-	const report = data.corners;
+/** One row per turn for lap `k` (0 = the reference), in lap order. */
+export function turnRows(data: CompareData, k: number): TurnRow[] {
+	const report = data.turns;
 	const lap = report?.laps[k];
 	const ref = report?.laps[0];
 	if (!report || !lap || !ref) return [];
-	return report.corners.map((corner, i) => ({
-		corner,
-		lap: lap.corners[i],
-		ref: ref.corners[i],
-		notes: k === 0 ? [] : cornerNotes(lap.corners[i], ref.corners[i])
+	return report.turns.map((turn, i) => ({
+		turn,
+		lap: lap.turns[i],
+		ref: ref.turns[i],
+		notes: k === 0 ? [] : turnNotes(lap.turns[i], ref.turns[i])
 	}));
 }
 
 /** Rows with the most time lost first; rows without a time last. */
-export function byTimeLost(rows: CornerRow[]): CornerRow[] {
+export function byTimeLost(rows: TurnRow[]): TurnRow[] {
 	return [...rows].sort((a, b) => (b.lap.timeLostS ?? -Infinity) - (a.lap.timeLostS ?? -Infinity));
 }
 
@@ -48,8 +48,8 @@ function metres(d: number): string {
 	return `${Math.round(Math.abs(d))} m`;
 }
 
-/** What `lap` does differently from `ref` in a corner, in driving order. */
-export function cornerNotes(lap: CornerLapStats, ref: CornerLapStats): string[] {
+/** What `lap` does differently from `ref` in a turn, in driving order. */
+export function turnNotes(lap: TurnLapStats, ref: TurnLapStats): string[] {
 	const notes: string[] = [];
 
 	// braking (or lifting where neither brakes)
@@ -112,12 +112,12 @@ export function cornerNotes(lap: CornerLapStats, ref: CornerLapStats): string[] 
 }
 
 /**
- * The part of the lap to show for a corner (m): its segment. The last
- * corner's segment wraps around the line; it is shown up to the lap's end.
+ * The part of the lap to show for a turn (m): its segment. The last
+ * turn's segment wraps around the line; it is shown up to the lap's end.
  */
-export function cornerRange(corner: Corner, lapEndM: number): { min: number; max: number } {
-	const max = corner.segmentEndM > corner.segmentStartM ? corner.segmentEndM : lapEndM;
-	return { min: corner.segmentStartM, max };
+export function turnRange(turn: Turn, lapEndM: number): { min: number; max: number } {
+	const max = turn.segmentEndM > turn.segmentStartM ? turn.segmentEndM : lapEndM;
+	return { min: turn.segmentStartM, max };
 }
 
 /** Signed seconds, e.g. `+0.123` / `−0.050`. */

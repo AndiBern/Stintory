@@ -5,8 +5,8 @@
 //! own recordings, imported laps and the kept copies of laps others shared.
 
 use rusqlite::params;
-use sy_model::Origin;
 use sy_model::api::{REFERENCE_LAPS_MAX, REFERENCE_LAPS_PER_DRIVER, ReferenceLap, ReferenceScope};
+use sy_model::{BlobHash, Origin};
 
 use crate::store::{json, parse};
 use crate::{Result, Store, StoreError, timefmt};
@@ -88,6 +88,28 @@ impl Store {
                 })())
             },
         )?;
+        rows.map(|r| r?).collect()
+    }
+
+    /// The telemetry files of the user's own laps on a track with any car,
+    /// newest first: only recordings that count for a best lap, no imported
+    /// or shared laps.
+    pub fn own_lap_files(&self, track_key: &str, limit: usize) -> Result<Vec<BlobHash>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT l.blob_hash
+             FROM laps l JOIN sessions s ON s.id = l.session_id
+             WHERE s.track_key = ?1
+               AND json_extract(s.origin, '$.kind') = 'own'
+               AND l.lap_time_ms IS NOT NULL AND l.valid = 1
+               AND COALESCE(json_extract(l.flags, '$.out_lap'), 0) = 0
+               AND COALESCE(json_extract(l.flags, '$.in_lap'), 0) = 0
+               AND COALESCE(json_extract(l.flags, '$.incomplete'), 0) = 0
+             ORDER BY s.started_at DESC, l.number DESC, l.id
+             LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(params![track_key, limit as i64], |row| {
+            Ok(parse(row, 0, "laps.blob_hash"))
+        })?;
         rows.map(|r| r?).collect()
     }
 }
@@ -209,5 +231,37 @@ mod tests {
             mine.iter()
                 .all(|l| !matches!(l.origin, OriginView::Synced { .. }))
         );
+    }
+
+    #[test]
+    fn own_lap_files_are_own_clean_laps() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path()).unwrap();
+        let own = session(&mut store, Origin::Own, "iracing:2");
+        let first = lap(&mut store, own, 1, 90_000, LapFlags::default());
+        let in_lap = LapFlags {
+            in_lap: true,
+            ..LapFlags::default()
+        };
+        lap(&mut store, own, 2, 91_000, in_lap);
+        let other_car = session(&mut store, Origin::Own, "iracing:3");
+        let second = lap(&mut store, other_car, 3, 92_000, LapFlags::default());
+        for origin in [
+            Origin::Synced {
+                server: "https://laps.example".into(),
+                owner: "ben".into(),
+            },
+            Origin::Imported { driver_name: None },
+        ] {
+            let s = session(&mut store, origin, "iracing:2");
+            lap(&mut store, s, 4, 89_000, LapFlags::default());
+        }
+        let hash = |id| store.lap(id).unwrap().blob_hash;
+        assert_eq!(
+            store.own_lap_files("iracing:1", 10).unwrap(),
+            [hash(second), hash(first)]
+        );
+        assert_eq!(store.own_lap_files("iracing:1", 1).unwrap().len(), 1);
+        assert!(store.own_lap_files("iracing:9", 10).unwrap().is_empty());
     }
 }

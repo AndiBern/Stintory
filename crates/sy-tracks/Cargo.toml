@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 The Stintory Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+[package]
+name = "sy-tracks"
+description = "Stintory track data built into the apps: the official turns of known tracks, in each game's coordinates (from assets/tracks)"
+license = "AGPL-3.0-or-later"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+
+[build-dependencies]
+serde_json.workspace = true
+
+[lints]
+workspace = true

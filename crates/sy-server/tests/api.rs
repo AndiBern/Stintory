@@ -684,6 +684,8 @@ async fn import_list_compare_and_delete() {
     assert_eq!(st, StatusCode::OK, "{cmp}");
     assert_eq!(cmp["laps"][0]["lapId"], laps[1].id.to_string());
     assert!(cmp["distM"].as_array().unwrap().len() > 900);
+    // the track, for the map's edge lines
+    assert_eq!(cmp["laps"][0]["trackKey"], session.track_key.as_str());
 
     // another user sees nothing of it
     let (_, created) = b.post("/admin/users", json!({ "username": "other" })).await;
@@ -1180,6 +1182,84 @@ async fn put(b: &mut Browser<'_>, path: &str, body: Value) -> Value {
     let (st, out) = b.call("PUT", path, body).await;
     assert_eq!(st, StatusCode::OK, "PUT {path}: {out}");
     out
+}
+
+/// Pushes own laps on a straight, 1 m apart, on a track that isn't iRacing's.
+/// `change` adjusts the session and its laps first.
+async fn push_driven(
+    b: &mut Browser<'_>,
+    laps: u32,
+    change: impl FnOnce(&mut Session, &mut Vec<Lap>),
+) {
+    let (mut session, template) = sample();
+    session.game = GameId::Lmu;
+    session.track_key = "lmu:test:1000".into();
+    let mut list = Vec::new();
+    for n in 0..laps {
+        let channel = |name, v| Channel::new(name, Unit::Meter, ChannelData::F32(v));
+        let bytes = LapTelemetry::new(10.0)
+            .with_channel(channel(
+                names::POS_X,
+                (0..100).map(|i| i as f32 * 10.0).collect(),
+            ))
+            .unwrap()
+            .with_channel(channel(names::POS_Y, vec![n as f32; 100]))
+            .unwrap()
+            .to_parquet()
+            .unwrap();
+        let mut lap = template[0].0.clone();
+        lap.id = LapId::new();
+        lap.session_id = session.id;
+        lap.number = n + 1;
+        lap.blob_hash = BlobHash::of(&bytes);
+        let req = b
+            .request("PUT", &format!("/sync/blobs/{}", lap.blob_hash))
+            .body(Body::from(bytes))
+            .unwrap();
+        assert_eq!(b.send(req).await.0, StatusCode::NO_CONTENT);
+        list.push(lap);
+    }
+    change(&mut session, &mut list);
+    let (st, body) = b
+        .post("/sync/push", json!({ "sessions": [session], "laps": list }))
+        .await;
+    assert_eq!(st, StatusCode::OK, "{body}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn driven_area_is_made_of_own_valid_laps() {
+    const URL: &str = "/driven-area?track=lmu%3Atest%3A1000";
+    let Some(s) = server().await else { return };
+    let mut admin = Browser::new(&s);
+    admin.login(ADMIN, ADMIN_PW).await;
+    let (mut ben, _) = user(&s, &mut admin, "ben").await;
+    let everyone = json!({ "grants": [{ "kind": "everyone" }] });
+    put(&mut admin, "/me/default-sharing", everyone).await;
+
+    // one of five laps is invalid: too few
+    push_driven(&mut admin, 5, |_, laps| laps[4].valid = false).await;
+    assert_eq!(admin.get(URL).await, (StatusCode::OK, Value::Null));
+    // imported laps don't count
+    push_driven(&mut admin, 5, |session, _| {
+        session.origin = Origin::Imported { driver_name: None };
+    })
+    .await;
+    assert_eq!(admin.get(URL).await.1, Value::Null);
+    // recorded ones do, with another car too
+    push_driven(&mut admin, 6, |session, laps| {
+        session.car_key = "lmu:other".into();
+        laps.drain(..5);
+    })
+    .await;
+    let (_, area) = admin.get(URL).await;
+    assert_eq!(area["laps"], 5);
+    // y 0, 1, 2, 3 and 5, and the car's half width
+    assert_eq!(area["left"][100][1], 6.0);
+    assert_eq!(area["right"][100][1], -1.0);
+
+    // laps shared with a user aren't theirs
+    assert_eq!(ben.get(URL).await, (StatusCode::OK, Value::Null));
+    assert_eq!(Browser::new(&s).get(URL).await.0, StatusCode::UNAUTHORIZED);
 }
 
 /// The numbers of the laps of `owner`'s session that the user sees. Every
@@ -2503,17 +2583,17 @@ async fn mcp_endpoint_for_ai_assistants() {
     assert_eq!(best["laps"][0]["lapId"], laps[1].id.to_string());
     assert_eq!(best["laps"][0]["driver"], "you");
 
-    // lap 1 against lap 2: one corner (both laps cover the distance at the same
+    // lap 1 against lap 2: one turn (both laps cover the distance at the same
     // rate in the sample, so no time is lost; lap 1 is slower at the apex)
     let (_, body) = mcp_modern(&s, &token, 8, "tools/call", json!({ "name": "compare_laps",
         "arguments": { "lap_id": laps[0].id.to_string(), "reference_lap_id": laps[1].id.to_string() } })).await;
     let cmp = tool_json(&body["result"]);
-    assert_eq!(cmp["corners"].as_array().unwrap().len(), 1, "{cmp}");
-    assert_eq!(cmp["corners"][0]["direction"], "right");
-    assert_eq!(cmp["corners"][0]["timeLostS"], 0.0, "{cmp}");
+    assert_eq!(cmp["turns"].as_array().unwrap().len(), 1, "{cmp}");
+    assert_eq!(cmp["turns"][0]["direction"], "right");
+    assert_eq!(cmp["turns"][0]["timeLostS"], 0.0, "{cmp}");
     assert!(
-        cmp["corners"][0]["lap"]["minSpeedKmh"].as_f64().unwrap()
-            < cmp["corners"][0]["reference"]["minSpeedKmh"]
+        cmp["turns"][0]["lap"]["minSpeedKmh"].as_f64().unwrap()
+            < cmp["turns"][0]["reference"]["minSpeedKmh"]
                 .as_f64()
                 .unwrap()
     );

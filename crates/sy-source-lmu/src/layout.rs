@@ -468,6 +468,7 @@ pub(crate) mod off {
         offsets! { VehScoring:
             ID = id; DRIVER_NAME = driver_name; VEHICLE_NAME = vehicle_name;
             TOTAL_LAPS = total_laps; LAP_DIST = lap_dist;
+            PATH_LATERAL = path_lateral; TRACK_EDGE = track_edge;
             LAST_SECTOR1 = last_sector1; LAST_SECTOR2 = last_sector2;
             LAST_LAP_TIME = last_lap_time; IS_PLAYER = is_player; CONTROL = control;
             IN_PITS = in_pits; PLACE = place; VEHICLE_CLASS = vehicle_class;

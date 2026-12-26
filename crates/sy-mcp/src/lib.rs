@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
 //! Model Context Protocol (MCP) for Stintory: lets an AI assistant read
-//! sessions, laps and the corner analysis to explain where time is lost.
+//! sessions, laps and the turn analysis to explain where time is lost.
 //! Read-only.
 //!
 //! Shared by sy-server (`POST /mcp`, Streamable HTTP, with its own
@@ -59,20 +59,23 @@ Mans Ultimate). Use it to find where the user loses time and how to drive faster
 Typical flow: list_tracks or list_sessions -> get_session (lap times, validity, conditions) -> \
 best_laps for a track and car (the user's own laps and laps others shared with them) -> \
 compare_laps for a lap against a faster reference -> lap_telemetry for a closer look at one \
-corner.
+turn.
 
-compare_laps splits the lap into corners. Each corner's segment runs from before braking to the \
-next corner and includes the straight after it, so the segment times add up to the lap time and \
+compare_laps splits the lap into turns. Each turn's segment runs from before braking to the \
+next turn and includes the straight after it, so the segment times add up to the lap time and \
 timeLostS (positive = slower than the reference) tells where the gap comes from; entryLostS is \
-the part up to the apex, exitLostS the part after it. Corners are numbered by Stintory in \
-driving order, not by the track's official turn numbers. Distances are metres from the \
-start/finish line, speeds km/h, pedals percent, times seconds.
+the part up to the apex, exitLostS the part after it. Turns are numbered in driving order from \
+the start/finish line. With turnSource \"track\" they are the track's official turns from \
+Stintory's track data (with their name where it has one; the numbers count from this game's \
+start line, so they can differ from the official numbering); with \"detected\" Stintory found \
+them on the reference lap. Distances are metres from the start/finish line, speeds km/h, \
+pedals percent, times seconds.
 
 compare_laps also says whether both laps were driven with the same car setup. If the setups \
 differ, mention it: part of the gap may come from the setup rather than the driving.
 
 Prefer valid laps as references. Ground advice in the numbers (braking point, apex speed, \
-throttle pick-up, exit speed) and name the corners with the biggest gains first.";
+throttle pick-up, exit speed) and name the turns with the biggest gains first.";
 
 /// Where the tools get their data. Errors are messages for the model.
 pub trait Data: Sync {
@@ -90,7 +93,7 @@ pub trait Data: Sync {
         car_key: &str,
         scope: ReferenceScope,
     ) -> impl Future<Output = Result<Vec<ReferenceLap>, String>> + Send;
-    /// Laps on a common distance grid with the corner analysis (first lap =
+    /// Laps on a common distance grid with the turn analysis (first lap =
     /// reference).
     fn compare(
         &self,

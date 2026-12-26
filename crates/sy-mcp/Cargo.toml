@@ -3,7 +3,7 @@
 
 [package]
 name = "sy-mcp"
-description = "Stintory MCP tools and protocol: lets AI assistants read laps and the corner analysis (server and desktop app)"
+description = "Stintory MCP tools and protocol: lets AI assistants read laps and the turn analysis (server and desktop app)"
 license = "AGPL-3.0-or-later"
 version.workspace = true
 edition.workspace = true

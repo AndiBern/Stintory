@@ -3,7 +3,7 @@
 
 //! MCP server over stdio (`stintory mcp`): an AI assistant on this computer
 //! (Claude Code, Claude Desktop, …) starts the app in this mode and reads the
-//! local sessions, laps and the corner analysis. No window, no recording,
+//! local sessions, laps and the turn analysis. No window, no recording,
 //! read-only; the app may run at the same time (the store is SQLite in WAL
 //! mode, readers don't block it).
 //!

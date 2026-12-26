@@ -20,7 +20,7 @@ See [RESEARCH.md](RESEARCH.md) for the telemetry interfaces and the competitor a
 | Export format | `.stintory` bundles (§8) |
 | Login | **Username + password**, **passkeys** (WebAuthn) and **TOTP** 2FA (§9.3) |
 | Raw data | Raw game data is spooled to disk and **deleted once processed**. A debug setting keeps the raw files (§5.1) |
-| AI | No built-in AI service. The user's own assistant reads laps and the corner analysis over MCP: from the server (`/mcp`) or from the desktop app (`stintory mcp`) (§6.5) |
+| AI | No built-in AI service. The user's own assistant reads laps and the turn analysis over MCP: from the server (`/mcp`) or from the desktop app (`stintory mcp`) (§6.5) |
 
 ## 2. Scope
 
@@ -68,7 +68,8 @@ crates/
   sy-source-f1/            # UDP parser 2025/2026 formats (all platforms)
   sy-source-lmu/           # LMU_Data reader (cfg windows) + REST poller
   sy-store/                # local SQLite + Parquet blob store, export/import bundles
-  sy-analysis/             # distance resampling, delta, track map, sectors, corner insights
+  sy-analysis/             # distance resampling, delta, track map, sectors, turn insights
+  sy-tracks/               # track data built into the apps: official turns of known tracks
   sy-sync/                 # sync client (HTTP)
   sy-server/               # axum server binary
   sy-bridge/               # Proton bridge: sy-bridge.exe (in the game's prefix) + the app's client
@@ -221,9 +222,9 @@ Pipeline: `game → reader → raw spool file (append) → parser → recorder �
 
 1. **Distance resampling**: resample each lap onto a fixed distance grid (e.g. every 1 m, or 0.5 m for short tracks) with linear interpolation (step for gear/booleans).
 2. **Time delta**: Δt(d) = t_A(d) − t_B(d). Also the delta's derivative to highlight where time is gained/lost.
-3. **Track map**: from `pos_x/y` (F1/LMU) or dead reckoning/GPS (iRacing). Store a smoothed outline per track (median of several clean laps) in `Track.outline`. Color by delta/speed/throttle/brake.
+3. **Track map**: from `pos_x/y` (F1/LMU) or dead reckoning/GPS (iRacing). Store a smoothed outline per track (median of several clean laps) in `Track.outline`. Color by delta/speed/throttle/brake. Under the lines, the compare map draws the track between its edges where the track data has them. Elsewhere it draws the **driven area**: a band without edge lines that covers the user's own laps, from outer tire to outer tire (1 m to each side of the car's center for every car). Only recorded, valid, complete laps count, with any car, no out- or in-laps, and no laps others shared or that were imported. It takes at least 5 laps and uses the newest 50. Where a lap left the track by far (more than 15 m from the middle of the laps), that stretch of it is left out. The result is kept in memory by the set of laps, so it's only calculated again when laps are added or removed. It isn't the track's width: the unused side of a straight is missing, and valid laps cross the white line on curbs. There is none for iRacing, whose live telemetry has no position (the calculated one drifts).
 4. **Sectors**: game sectors.
-5. **Corner insights** (local, no AI service; `sy_analysis::corners`): corners come from the reference lap's curvature `g_lat / speed²` (smoothed, radius < 250 m, same-direction bends < 30 m apart merged, a bend inside the next corner's braking zone belongs to that corner). Per corner and lap: braking point, peak pressure and release, lift, lowest speed and gear, throttle pick-up, full throttle, exit speed, and the time lost, split into entry (to the apex) and exit. The lap is split into one segment per corner (approach → next approach, wrapping around the line), so the times lost add up to the gap between the laps. Checked on the iRacing, F1 and LMU recordings (e.g. Hungaroring 14, Suzuka 18, Snetterton 300 11 corners). Shown in the compare view (corner list sorted by time lost, corner numbers on the map) and part of `CompareData`. AI assistants read it through the server's MCP endpoint (`/mcp`, docs/SERVER.md): OAuth 2.1 (own authorization server, client ID metadata documents or dynamic registration, PKCE, resource-bound access tokens, rotating refresh tokens with reuse detection) or read-only device tokens; tools for tracks, sessions, best laps, corner comparison and telemetry excerpts. Without a server, the desktop app serves the same tools from the local data: `stintory mcp` speaks MCP over stdio for assistants on the same computer (Settings → AI shows the command). The tools and the protocol live once in `sy-mcp` behind a small data trait.
+5. **Turn insights** (local, no AI service; `sy_analysis::turns`): for a track in Stintory's track data (`assets/tracks`, built into the apps), the turns are the track's official turns with fixed segments: each turn's positions are placed on the reference lap, and the turns are numbered from that game's start/finish line. If the track isn't in the data, or the reference lap doesn't fit it (no positions, a turn more than 25 m from the line, another order), turns come from the reference lap's curvature `g_lat / speed²` (smoothed, radius < 250 m, same-direction bends < 30 m apart merged, a bend inside the next turn's braking zone belongs to that turn), and the segments start before the earliest braking or lift of the compared laps. The report says which of the two it is. Per turn and lap: braking point, peak pressure and release, lift, lowest speed and gear, throttle pick-up, full throttle, exit speed, and the time lost, split into entry (to the apex) and exit. The lap is split into one segment per turn (approach → next approach, wrapping around the line), so the times lost add up to the gap between the laps. Checked on the iRacing, F1 and LMU recordings (e.g. Hungaroring 14, Suzuka 18, Snetterton 300 11 turns). Shown in the compare view (turn list sorted by time lost, turn numbers on the map) and part of `CompareData`. AI assistants read it through the server's MCP endpoint (`/mcp`, docs/SERVER.md): OAuth 2.1 (own authorization server, client ID metadata documents or dynamic registration, PKCE, resource-bound access tokens, rotating refresh tokens with reuse detection) or read-only device tokens; tools for tracks, sessions, best laps, turn comparison and telemetry excerpts. Without a server, the desktop app serves the same tools from the local data: `stintory mcp` speaks MCP over stdio for assistants on the same computer (Settings → AI shows the command). The tools and the protocol live once in `sy-mcp` behind a small data trait.
 6. **Setups**: each game's setup becomes a list of settings (section, name, value as the game shows it), so the setups of compared laps can be put side by side. Values the game measures rather than the driver sets are left out (iRacing's last hot pressures, tire temperatures and wear; LMU's estimate of how many laps the fuel and energy last). The compare view shows only the settings that differ unless asked for all, says for which laps the setup isn't known or not shared, and which laps come from a session with a fixed setup (as iRacing and LMU report it; F1 25 doesn't). The MCP comparison lists the differences too.
 
 Frontend gets resampled arrays (not raw) for comparison. These are computed on demand and cached in memory (LRU).
@@ -350,6 +351,7 @@ GET  /shared/sessions   GET /shared/sessions/{owner}/{id}   GET /shared/sessions
 GET  /shared/tracks             tracks + cars with laps shared with me (count, fastest, my best)
 GET  /reference-laps?track=…&car=…&scope=all|mine|shared   (fastest first, ≤10 per driver; track keys contain the game)
 POST /analysis/compare  {laps:[a,b], step}  → resampled channels + delta
+GET  /driven-area?track=…       the area driven in the user's own valid laps (null: too few laps)
 # admin
 GET/POST /admin/users  PATCH /admin/users/{id} (disable, reset password/2FA, admin flag)  GET/PUT /admin/settings (registration mode, enforce 2FA, allow_share_everyone)
 ```
@@ -390,7 +392,7 @@ The MVP is complete (version 0.2.0, November 2026): the core features of §2 wor
 | Area | What works |
 |---|---|
 | Capture | iRacing live (Windows) and `.ibt` import (everywhere). F1 25 incl. the 2026 Season Pack format over UDP (Windows, Linux, consoles/other PCs, forwarding to other apps). LMU from the shared memory (Windows, and Linux through `sy-bridge.exe` or from `/dev/shm` when another shared-memory bridge puts it there). Raw spool with crash recovery, player-only filtering before the spool. All three games checked with real recordings, which are golden tests (docs/games/) |
-| Analysis | Distance resampling, delta, track map, game sectors, corner insights (§6.5), setups side by side (§6.6) |
+| Analysis | Distance resampling, delta, track map, game sectors, turn insights (§6.5), setups side by side (§6.6) |
 | Desktop app | Sessions, session detail, lap view, compare with synced traces, map and setups, reference laps (own, imported, shared), `.stintory` + CSV export/import, settings for every game, Proton bridge setup, MCP over stdio (`stintory mcp`), close to tray, single instance |
 | Server | Docker image; accounts with password, TOTP + recovery codes and passkeys; admin page and CLI reset; device login from the desktop app; sync of own data; teams, invites and sharing (setups only where chosen); web UI with the same views as the desktop app; reference laps across users; MCP endpoint with OAuth 2.1 (docs/SERVER.md) |
 
@@ -406,7 +408,7 @@ The MVP is complete (version 0.2.0, November 2026): the core features of §2 wor
 
 | Component | License | Reason |
 |---|---|---|
-| `sy-server`, `apps/desktop`, `web/`, `sy-capture`, `sy-store`, `sy-sync`, `sy-analysis`, `sy-bridge`, `sy-mcp` | **AGPL-3.0-or-later** | Anyone who changes these and distributes them, or runs them as a network service, must publish their changes. Nobody can turn Stintory into a closed hosted service |
+| `sy-server`, `apps/desktop`, `web/`, `sy-capture`, `sy-store`, `sy-sync`, `sy-analysis`, `sy-bridge`, `sy-mcp`, `sy-tracks`, `tools/track-edges` | **AGPL-3.0-or-later** | Anyone who changes these and distributes them, or runs them as a network service, must publish their changes. Nobody can turn Stintory into a closed hosted service |
 | `sy-model` (incl. `.stintory` format), `sy-source-iracing`, `sy-source-f1`, `sy-source-lmu` | **MIT OR Apache-2.0** | Other tools can use the parsers and read/write the export format. That helps data portability and the format becomes a de-facto standard |
 
 Rules:

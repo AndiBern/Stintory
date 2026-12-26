@@ -7,17 +7,19 @@
 //!   compared point by point.
 //! - [`delta`]: time difference between two resampled laps.
 //! - [`compare`]: builds the [`CompareData`] the frontend draws.
-//! - [`corners`]: finds the corners and measures braking, lowest speed,
+//! - [`turns`]: finds the turns and measures braking, lowest speed,
 //!   throttle and time lost in each.
 //! - [`lap_conditions`]: weather, fuel and tyres of one lap.
+//! - [`driven_area`]: the part of a track the driver used, from their laps.
 //! - [`setup`]: car setups as lists of settings, to put them side by side.
 //!
 //! Used by both the desktop backend and sy-server, so the analysis exists
 //! exactly once.
 
 mod conditions;
-mod corners;
+mod driven;
 pub mod setup;
+mod turns;
 
 use std::collections::BTreeMap;
 
@@ -28,7 +30,8 @@ use sy_model::{ChannelData, Lap, LapTelemetry, Unit};
 pub use conditions::{
     CompoundNames, is_conditions_channel, lap_conditions, lap_conditions_named, laps_conditions,
 };
-pub use corners::corners;
+pub use driven::{DRIVEN_AREA_MAX_LAPS, DRIVEN_AREA_MIN_LAPS, driven_area, has_driven_area};
+pub use turns::{turns, turns_on_track};
 
 /// Default grid resolution in metres.
 pub const DEFAULT_STEP_M: f32 = 1.0;
@@ -216,8 +219,18 @@ fn common_grid_len<'a>(laps: impl Iterator<Item = &'a LapTelemetry>, step_m: f32
 }
 
 /// Resamples the given laps onto a common grid and computes each lap's delta
-/// to the first lap (the reference), and the corner analysis ([`corners`]).
+/// to the first lap (the reference), and the turn analysis ([`turns`]).
 pub fn compare(laps: &[(&Lap, &LapTelemetry)], step_m: f32) -> Result<CompareData, AnalysisError> {
+    compare_on_track(laps, step_m, None)
+}
+
+/// Like [`compare`], with the official turns of the reference lap's track
+/// (its session's track key) from the track data, if Stintory has them.
+pub fn compare_on_track(
+    laps: &[(&Lap, &LapTelemetry)],
+    step_m: f32,
+    track_key: Option<&str>,
+) -> Result<CompareData, AnalysisError> {
     let grid_len = common_grid_len(laps.iter().map(|(_, t)| *t), step_m);
 
     let mut units = BTreeMap::new();
@@ -246,6 +259,7 @@ pub fn compare(laps: &[(&Lap, &LapTelemetry)], step_m: f32) -> Result<CompareDat
             delta_s,
             driver: None,
             owner: None,
+            track_key: String::new(),
             setup: None,
             setup_hidden: false,
             fixed_setup: false,
@@ -256,7 +270,7 @@ pub fn compare(laps: &[(&Lap, &LapTelemetry)], step_m: f32) -> Result<CompareDat
         dist_m: (0..grid_len).map(|g| g as f32 * step_m).collect(),
         units,
         laps: traces,
-        corners: corners(laps).ok(),
+        turns: turns_on_track(laps, track_key.and_then(sy_tracks::turns).as_deref()).ok(),
     })
 }
 
@@ -379,8 +393,8 @@ mod tests {
         assert!((d[1000] - 5.0).abs() < 1e-3);
         assert_eq!(c.units[names::SPEED], "m/s");
         assert!(c.laps[0].channels.contains_key(names::GEAR));
-        // no lateral acceleration in these laps: no corner analysis
-        assert_eq!(c.corners, None);
+        // no lateral acceleration in these laps: no turn analysis
+        assert_eq!(c.turns, None);
     }
 
     #[test]

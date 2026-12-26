@@ -13,6 +13,7 @@ authors.workspace = true
 [dependencies]
 serde_json.workspace = true
 sy-model.workspace = true
+sy-tracks.workspace = true
 thiserror.workspace = true
 
 [lints]

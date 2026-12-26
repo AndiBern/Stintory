@@ -329,6 +329,10 @@ pub struct VehicleScoring {
     pub total_laps: i16,
     /// Distance from the line, m (updated 5 times a second)
     pub lap_dist: f64,
+    /// Lateral position from the "center" path, m
+    pub path_lateral: f64,
+    /// Track edge from the "center" path on the car's side, m
+    pub track_edge: f64,
     /// Sector 1 of the last lap, s
     pub last_sector1: f64,
     /// Sectors 1 + 2 of the last lap, s
@@ -358,6 +362,8 @@ impl VehicleScoring {
             vehicle_name: b.str(o::VEHICLE_NAME, 64),
             total_laps: b.i16(o::TOTAL_LAPS),
             lap_dist: b.f64(o::LAP_DIST),
+            path_lateral: b.f64(o::PATH_LATERAL),
+            track_edge: b.f64(o::TRACK_EDGE),
             last_sector1: b.f64(o::LAST_SECTOR1),
             last_sector2: b.f64(o::LAST_SECTOR2),
             last_lap_time: b.f64(o::LAST_LAP_TIME),

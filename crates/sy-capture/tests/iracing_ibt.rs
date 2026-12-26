@@ -297,11 +297,11 @@ fn winton_practice_has_no_pit_lane_laps() {
     assert!(lap(&r, 4, 95_047).lap.valid);
 }
 
-/// Corner insights on real laps: Snetterton 300 has 12 turns; Brundle (a
+/// Turn insights on real laps: Snetterton 300 has 12 turns; Brundle (a
 /// bend in the braking zone of Nelson) is part of Nelson's approach, so 11
-/// corners. The time lost per corner adds up to the gap between the laps.
+/// turns. The time lost per turn adds up to the gap between the laps.
 #[test]
-fn snetterton_corners() {
+fn snetterton_turns() {
     let Some(all) = examples() else {
         return;
     };
@@ -314,27 +314,27 @@ fn snetterton_corners() {
     let meta = |l: &RecordedLap| l.lap.clone().into_lap(sy_model::BlobHash::of(b""), 60.0, 0);
     let (a, b) = (meta(best), meta(other));
     let report =
-        sy_analysis::corners(&[(&a, &best.telemetry), (&b, &other.telemetry)]).expect("corners");
-    assert_eq!(report.corners.len(), 11, "{:#?}", report.corners);
+        sy_analysis::turns(&[(&a, &best.telemetry), (&b, &other.telemetry)]).expect("turns");
+    assert_eq!(report.turns.len(), 11, "{:#?}", report.turns);
 
     let lost: f32 = report.laps[1]
-        .corners
+        .turns
         .iter()
         .map(|c| c.time_lost_s.expect("full laps"))
         .sum();
     assert!((lost - 0.322).abs() < 0.02, "{lost}");
 
-    // Murrays, the last corner: the slower lap brakes 31 m earlier, while
+    // Murrays, the last turn: the slower lap brakes 31 m earlier, while
     // still in Coram, and loses the most time there
-    let murrays = |l: usize| &report.laps[l].corners[10];
+    let murrays = |l: usize| &report.laps[l].turns[10];
     let (rb, lb) = (murrays(0).brake_m.unwrap(), murrays(1).brake_m.unwrap());
     assert!(
         (rb - 4169.0).abs() < 3.0 && (lb - 4138.0).abs() < 3.0,
         "{rb} {lb}"
     );
-    assert!(report.corners[10].segment_start_m < lb);
+    assert!(report.turns[10].segment_start_m < lb);
     let worst = report.laps[1]
-        .corners
+        .turns
         .iter()
         .enumerate()
         .max_by(|x, y| {

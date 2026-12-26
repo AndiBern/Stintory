@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: 2026 The Stintory Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+[package]
+name = "sy-track-edges"
+description = "Builds track edge lines from laps driven with the tyres on the white lines, and moves them between games"
+license = "AGPL-3.0-or-later"
+publish = false
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "track-edges"
+path = "src/main.rs"
+
+[dependencies]
+sy-model.workspace = true
+sy-capture.workspace = true
+sy-source-lmu.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

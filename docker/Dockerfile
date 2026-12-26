@@ -12,6 +12,8 @@ COPY web/package.json web/
 # the desktop CLI (root devDependency) is not needed here
 RUN npm ci --workspace web --include-workspace-root=false --ignore-scripts
 COPY web/ web/
+# the tracks' edge lines, imported by the web UI
+COPY assets/tracks/ assets/tracks/
 RUN npm run build -w web
 
 # --- server ---------------------------------------------------------------

@@ -12,6 +12,7 @@ import type {
 	BrowserSession,
 	CompareData,
 	CompareRequest,
+	DrivenArea,
 	ExportResult,
 	ImportResult,
 	LoginResponse,
@@ -145,6 +146,11 @@ export class HttpApi implements ApiClient, AccountApi {
 
 	compareLaps(request: CompareRequest): Promise<CompareData> {
 		return this.request<CompareData>('POST', '/analysis/compare', request);
+	}
+
+	drivenArea(trackKey: string): Promise<DrivenArea | null> {
+		const q = new URLSearchParams({ track: trackKey });
+		return this.request<DrivenArea | null>('GET', `/driven-area?${q}`);
 	}
 
 	referenceLaps(

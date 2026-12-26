@@ -54,9 +54,9 @@
 <section class="mb-6 max-w-2xl rounded border border-zinc-800 p-4">
 	<h2 class="mb-1 font-medium">AI assistants</h2>
 	<p class="mb-3 text-sm text-zinc-400">
-		An AI assistant on this computer can read your sessions, laps and the corner analysis and tell
-		you where you lose time. It starts Stintory in the background over MCP (Model Context Protocol);
-		no server is needed. It can only read: it can't change, delete or share anything.
+		An AI assistant on this computer can read your sessions, laps and the turn analysis and tell you
+		where you lose time. It starts Stintory in the background over MCP (Model Context Protocol); no
+		server is needed. It can only read: it can't change, delete or share anything.
 	</p>
 
 	<div class="mb-1 flex items-center justify-between text-sm">

@@ -332,6 +332,10 @@ pub struct LapTrace {
     /// desktop app keeps such laps as local copies)
     #[serde(default)]
     pub owner: Option<UserRef>,
+    /// Track key of the lap's session (for the track's edge lines). Set by
+    /// the backends.
+    #[serde(default)]
+    pub track_key: String,
     /// The car setup the lap was driven with, if known and visible to the
     /// user. Set by the backends.
     #[serde(default)]
@@ -390,74 +394,110 @@ pub struct CompareData {
     pub units: BTreeMap<String, String>,
     /// The laps, reference first
     pub laps: Vec<LapTrace>,
-    /// Corners found on the reference lap and how each lap drives them;
+    /// Turns found on the reference lap and how each lap drives them;
     /// None if the reference has no lateral acceleration
     #[serde(default)]
-    pub corners: Option<CornerReport>,
+    pub turns: Option<TurnReport>,
 }
 
-/// Direction of a corner.
+/// The area the user drove on a track, from their own valid laps: shown
+/// where Stintory has no edge lines. Positions as in `pos_x`, `pos_y`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrivenArea {
+    /// Number of laps it's made of
+    pub laps: u32,
+    /// Left border, along the lap
+    pub left: Vec<[f32; 2]>,
+    /// Right border, as many points as the left one
+    pub right: Vec<[f32; 2]>,
+}
+
+/// Direction of a turn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TurnDirection {
-    /// Left-hand corner
+    /// Left-hand turn
     Left,
-    /// Right-hand corner
+    /// Right-hand turn
     Right,
 }
 
-/// A corner, found on the reference lap. Distances are metres from the
+/// A turn, found on the reference lap. Distances are metres from the
 /// start/finish line.
 ///
-/// The lap is split into one segment per corner: from the approach of the
-/// corner (before the earliest braking, lift or turn-in of the compared
-/// laps) to the approach of the next one. The straight after a corner
-/// belongs to it, since its exit decides the speed there. The last corner's segment wraps around the start/finish
-/// line and also covers the start of the lap up to the first segment. So
-/// the segment times add up to the lap time.
+/// The lap is split into one segment per turn: from the approach of the
+/// turn (before the earliest braking, lift or turn-in) to the approach of
+/// the next one. The straight after a turn belongs to it, since its exit
+/// decides the speed there. The last turn's segment wraps around the
+/// start/finish line and also covers the start of the lap up to the first
+/// segment. So the segment times add up to the lap time.
+///
+/// For a track in Stintory's track data ([`TurnSource::Track`]), the turns
+/// are its official turns with fixed segments. Otherwise they are found on
+/// the reference lap, and the segments start before the earliest braking or
+/// lift of the compared laps.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct Corner {
-    /// Number, from 1 in driving order (counted by Stintory, not the
-    /// track's official turn numbers)
+pub struct Turn {
+    /// Number, from 1 in driving order from the start/finish line
     pub number: u32,
     /// Left or right
     pub direction: TurnDirection,
-    /// Where the corner starts (turn-in)
+    /// Where the turn starts (turn-in)
     pub start_m: f32,
-    /// Where the reference lap is slowest in the corner
+    /// Where the reference lap is slowest in the turn
     pub apex_m: f32,
-    /// Where the corner ends (the car runs straight again)
+    /// Where the turn ends (the car runs straight again)
     pub end_m: f32,
-    /// Start of the corner's segment
+    /// Start of the turn's segment
     pub segment_start_m: f32,
-    /// End of the corner's segment (start of the next one); smaller than
-    /// `segment_start_m` for the last corner, whose segment wraps around
+    /// End of the turn's segment (start of the next one); smaller than
+    /// `segment_start_m` for the last turn, whose segment wraps around
     pub segment_end_m: f32,
-    /// Tightest radius of the reference lap's line, metres
+    /// Tightest radius, metres: of the track's center line for a turn
+    /// from the track data, else of the reference lap's line
     pub min_radius_m: f32,
+    /// The turn's id in Stintory's track data (None for a detected turn)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// The turn's official name, if the track data has one
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
 }
 
-/// How one lap drives one corner. Distances are metres from the start/finish
+/// Where the turns of a [`TurnReport`] come from.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TurnSource {
+    /// Found on the reference lap (the track isn't in the track data, or
+    /// the reference lap doesn't fit it)
+    #[default]
+    Detected,
+    /// The official turns from Stintory's track data
+    Track,
+}
+
+/// How one lap drives one turn. Distances are metres from the start/finish
 /// line, speeds m/s, pedals 0–1. `None` where the lap has no data there or
-/// the event doesn't happen (no braking in a flat-out corner).
+/// the event doesn't happen (no braking in a flat-out turn).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct CornerLapStats {
-    /// Time spent in the corner's segment, seconds
+pub struct TurnLapStats {
+    /// Time spent in the turn's segment, seconds
     pub time_s: Option<f32>,
     /// Time lost to the reference in the segment, seconds (positive =
     /// slower; 0 for the reference itself)
     pub time_lost_s: Option<f32>,
-    /// Part of `time_lost_s` from the segment start to the corner's apex
+    /// Part of `time_lost_s` from the segment start to the turn's apex
     /// (braking and turning in)
     pub entry_lost_s: Option<f32>,
     /// Part of `time_lost_s` from the apex to the segment end (exit and the
     /// following straight)
     pub exit_lost_s: Option<f32>,
-    /// Highest speed before the corner
+    /// Highest speed before the turn
     pub top_speed_mps: Option<f32>,
-    /// Where the throttle is lifted before the corner (below 90 %)
+    /// Where the throttle is lifted before the turn (below 90 %)
     pub lift_m: Option<f32>,
     /// Where braking starts
     pub brake_m: Option<f32>,
@@ -465,7 +505,7 @@ pub struct CornerLapStats {
     pub brake_max: Option<f32>,
     /// Where the brake is fully released (end of trail braking)
     pub brake_release_m: Option<f32>,
-    /// Lowest speed in the corner
+    /// Lowest speed in the turn
     pub min_speed_mps: Option<f32>,
     /// Where the lowest speed is
     pub min_speed_m: Option<f32>,
@@ -475,30 +515,33 @@ pub struct CornerLapStats {
     pub throttle_m: Option<f32>,
     /// Where the throttle reaches full (95 %)
     pub full_throttle_m: Option<f32>,
-    /// Speed where the corner ends
+    /// Speed where the turn ends
     pub exit_speed_mps: Option<f32>,
-    /// True if the throttle stays above 90 % through the corner
+    /// True if the throttle stays above 90 % through the turn
     pub flat_out: bool,
 }
 
-/// Corners of a track and how each lap drives them.
+/// Turns of a track and how each lap drives them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct CornerReport {
-    /// The corners, in driving order
-    pub corners: Vec<Corner>,
+pub struct TurnReport {
+    /// The turns, in driving order
+    pub turns: Vec<Turn>,
+    /// Where the turns come from
+    #[serde(default)]
+    pub source: TurnSource,
     /// The laps, reference first, in the order they were given
-    pub laps: Vec<LapCorners>,
+    pub laps: Vec<LapTurns>,
 }
 
-/// One lap's statistics for every corner.
+/// One lap's statistics for every turn.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct LapCorners {
+pub struct LapTurns {
     /// Lap id
     pub lap_id: LapId,
-    /// Statistics, one per corner of [`CornerReport::corners`]
-    pub corners: Vec<CornerLapStats>,
+    /// Statistics, one per turn of [`TurnReport::turns`]
+    pub turns: Vec<TurnLapStats>,
 }
 
 /// A lap to compare with: one of the user's own (recorded or imported) or

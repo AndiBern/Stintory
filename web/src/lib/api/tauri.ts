@@ -11,6 +11,7 @@ import type {
 	AppInfo,
 	CompareData,
 	CompareRequest,
+	DrivenArea,
 	ExportRequest,
 	ExportResult,
 	F1CaptureSettings,
@@ -71,6 +72,10 @@ export class TauriApi implements ApiClient {
 
 	compareLaps(request: CompareRequest): Promise<CompareData> {
 		return call('compare_laps', { request });
+	}
+
+	drivenArea(trackKey: string): Promise<DrivenArea | null> {
+		return call('driven_area', { trackKey });
 	}
 
 	referenceLaps(

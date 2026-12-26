@@ -80,4 +80,14 @@ describe('HttpApi', () => {
 			'/api/v1/reference-laps?track=iracing%3A439%3AFull+Course&car=iracing%3A67&scope=all'
 		]);
 	});
+
+	it('asks for the driven area by track', async () => {
+		const urls: string[] = [];
+		const api = new HttpApi('/api/v1', async (url) => {
+			urls.push(String(url));
+			return new Response('null', { status: 200, headers: { 'Content-Type': 'application/json' } });
+		});
+		await expect(api.drivenArea('lmu:fuji_speedway:4536')).resolves.toBeNull();
+		expect(urls).toEqual(['/api/v1/driven-area?track=lmu%3Afuji_speedway%3A4536']);
+	});
 });

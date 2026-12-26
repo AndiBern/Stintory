@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value, json};
 use sy_model::SessionType;
 use sy_model::api::{
-    CompareData, CornerLapStats, LapTrace, ReferenceScope, SessionSummary, SetupItem, SetupSource,
+    CompareData, LapTrace, ReferenceScope, SessionSummary, SetupItem, SetupSource, TurnLapStats,
 };
 use sy_model::channel::names;
 use uuid::Uuid;
@@ -94,10 +94,10 @@ pub fn definitions() -> Vec<Value> {
         tool(
             "compare_laps",
             "Compare a lap with a reference",
-            "Corner by corner analysis of a lap against a reference lap of the same track and \
-             car: time lost per corner (split into entry and exit), and for both laps braking \
+            "Turn by turn analysis of a lap against a reference lap of the same track and \
+             car: time lost per turn (split into entry and exit), and for both laps braking \
              point and pressure, lift, apex speed and gear, throttle pick-up, full throttle and \
-             exit speed. The corners with the most time lost are listed first in biggestLosses. \
+             exit speed. The turns with the most time lost are listed first in biggestLosses. \
              setup tells whether both laps were driven with the same car setup, and if not, \
              which settings differ; fixedSetup, if a session prescribed the setup.",
             json!({
@@ -114,7 +114,7 @@ pub fn definitions() -> Vec<Value> {
             "lap_telemetry",
             "Telemetry of a part of a lap",
             "Telemetry traces on a distance grid for a part of a lap, optionally next to a \
-             reference lap with the running time difference. For a close look at a corner \
+             reference lap with the running time difference. For a close look at a turn \
              (use its segment from compare_laps). Channels: speed (km/h), throttle and brake \
              (%), gear, steer (degrees), rpm, g_lat and g_long (m/s²), abs_active, tc_active.",
             json!({
@@ -264,7 +264,7 @@ fn session_json(s: &SessionSummary) -> Value {
     })
 }
 
-fn stats_json(s: &CornerLapStats) -> Value {
+fn stats_json(s: &TurnLapStats) -> Value {
     let m = |v: Option<f32>| opt(v, 0);
     json!({
         "timeS": opt(s.time_s, 3),
@@ -476,24 +476,24 @@ impl<D: Data> Ctx<'_, D> {
             (Some(l), Some(r)) => setup_comparison(l, r),
             _ => Value::Null,
         };
-        let Some(report) = &data.corners else {
+        let Some(report) = &data.turns else {
             return Ok(json!({
                 "lap": lap_info(1), "reference": lap_info(0), "gapS": opt(gap, 3),
                 "setup": setup,
-                "corners": [],
-                "note": "no corner analysis: the reference lap has no lateral acceleration data",
+                "turns": [],
+                "note": "no turn analysis: the reference lap has no lateral acceleration data",
             }));
         };
-        let (ref_stats, lap_stats) = (&report.laps[0].corners, &report.laps[1].corners);
-        let mut corners = Vec::new();
+        let (ref_stats, lap_stats) = (&report.laps[0].turns, &report.laps[1].turns);
+        let mut turns = Vec::new();
         let mut losses: Vec<(f32, u32)> = Vec::new();
-        for (i, c) in report.corners.iter().enumerate() {
+        for (i, c) in report.turns.iter().enumerate() {
             let (l, r) = (&lap_stats[i], &ref_stats[i]);
             if let Some(t) = l.time_lost_s {
                 losses.push((t, c.number));
             }
-            corners.push(json!({
-                "corner": c.number,
+            let mut turn = json!({
+                "turn": c.number,
                 "direction": c.direction,
                 "apexM": round(c.apex_m, 0),
                 "segmentM": [round(c.segment_start_m, 0), round(c.segment_end_m, 0)],
@@ -503,13 +503,17 @@ impl<D: Data> Ctx<'_, D> {
                 "exitLostS": opt(l.exit_lost_s, 3),
                 "lap": stats_json(l),
                 "reference": stats_json(r),
-            }));
+            });
+            if let Some(name) = &c.name {
+                turn["name"] = json!(name);
+            }
+            turns.push(turn);
         }
         losses.sort_by(|a, b| b.0.total_cmp(&a.0));
         let pick = |items: &mut dyn Iterator<Item = &(f32, u32)>| {
             items
                 .take(3)
-                .map(|(t, n)| json!({ "corner": n, "timeLostS": round(*t, 3) }))
+                .map(|(t, n)| json!({ "turn": n, "timeLostS": round(*t, 3) }))
                 .collect::<Vec<_>>()
         };
         let biggest_losses = pick(&mut losses.iter().filter(|(t, _)| *t > 0.01));
@@ -521,7 +525,8 @@ impl<D: Data> Ctx<'_, D> {
             "setup": setup,
             "biggestLosses": biggest_losses,
             "biggestGains": biggest_gains,
-            "corners": corners,
+            "turnSource": report.source,
+            "turns": turns,
         }))
     }
 
@@ -727,6 +732,7 @@ mod tests {
             delta_s: Vec::new(),
             driver: None,
             owner: None,
+            track_key: String::new(),
             setup,
             setup_hidden,
             fixed_setup: false,

@@ -16,7 +16,7 @@ SPDX-License-Identifier: MIT
     <p>
       Stintory records every session and lap while you drive and lets you
       review and compare them: traces over distance, a time delta, a track
-      map and corner by corner insights. Your laps stay on your computer,
+      map and turn by turn insights. Your laps stay on your computer,
       with optional sync to a server you host yourself.
     </p>
     <p>
@@ -29,7 +29,7 @@ SPDX-License-Identifier: MIT
   <screenshots>
     <screenshot type="default">
       <image>https://raw.githubusercontent.com/AndiBern/Stintory/v@VERSION@/docs/images/comparison_one_map.png</image>
-      <caption>Comparing two laps: where time is lost, corner by corner</caption>
+      <caption>Comparing two laps: where time is lost, turn by turn</caption>
     </screenshot>
     <screenshot>
       <image>https://raw.githubusercontent.com/AndiBern/Stintory/v@VERSION@/docs/images/comparison_4way.png</image>

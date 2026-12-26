@@ -916,6 +916,8 @@ pub struct ReadableLap {
     pub owner: Option<UserRef>,
     /// Origin of the lap's session (as stored for its owner)
     pub origin: Origin,
+    /// Track key of the lap's session
+    pub track_key: String,
     /// Game of the lap's session
     pub game: sy_model::GameId,
     /// The session's setup, for the user's own laps only
@@ -951,7 +953,8 @@ pub async fn readable_lap(
                 "SELECT {columns}, u.id, u.username, u.display_name, s.origin, s.game,
                         CASE WHEN l.owner_id = $1 THEN s.setup END,
                         l.setup IS NOT NULL AND NOT {setup_readable},
-                        coalesce((s.session_info->>'fixed_setup')::boolean, false)
+                        coalesce((s.session_info->>'fixed_setup')::boolean, false),
+                        s.track_key
                  FROM laps l
                  JOIN sessions s ON s.owner_id = l.owner_id AND s.id = l.session_id
                  JOIN users u ON u.id = l.owner_id
@@ -980,6 +983,7 @@ pub async fn readable_lap(
         session_setup: r.get(18),
         setup_hidden: r.get(19),
         fixed_setup: r.get(20),
+        track_key: r.get(21),
     }))
 }
 

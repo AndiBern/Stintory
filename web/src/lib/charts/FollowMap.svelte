@@ -7,10 +7,12 @@
 	track in the corner. Split, every lap gets its own frame that follows its
 	car; the controls and the overview stay in the first (the reference).
 	The lines can show a telemetry value instead of the lap colour
-	(map-colors.ts), with a legend in the first frame.
+	(map-colors.ts), with a legend in the first frame. Under the lines, the
+	track between its edges where Stintory has them (track-edges.ts), or else
+	the area the user drove in their own laps, without edge lines.
 -->
 <script lang="ts">
-	import type { CompareData, Corner } from '#lib/api/index.ts';
+	import { api, type CompareData, type Turn } from '#lib/api/index.ts';
 	import { lapColor } from './colors.ts';
 	import {
 		carIndex,
@@ -27,13 +29,14 @@
 	} from './compare-view.ts';
 	import { colorOptions, lineColoring, PEDAL_COLORS, type ColorBy } from './map-colors.ts';
 	import { formatGear } from './compare-panels.ts';
+	import { drivenBorders, loadEdges, type DrivenBorders, type TrackEdges } from './track-edges.ts';
 
 	let {
 		data,
 		cursor,
 		labels,
 		section = null,
-		corners = [],
+		turns = [],
 		mode = $bindable('distance')
 	}: {
 		data: CompareData;
@@ -43,8 +46,8 @@
 		labels: string[];
 		/** the part of the lap being looked at, highlighted in the overview */
 		section?: Section | null;
-		/** corners, numbered at their apex on the outside of the bend */
-		corners?: Corner[];
+		/** turns, labelled at their apex on the outside of the bend */
+		turns?: Turn[];
 		mode?: OffsetMode;
 	} = $props();
 
@@ -67,6 +70,44 @@
 	const coloring = $derived(lineColoring(data, colorBy));
 
 	const hasMap = $derived(data.laps.some((l) => l.channels.pos_x && l.channels.pos_y));
+
+	/** the edges of each lap's track, by track key, once loaded (null: none) */
+	let edges = $state.raw<Record<string, TrackEdges | null>>({});
+	/** the area the user drove on the tracks without edges, once loaded */
+	let driven = $state.raw<Record<string, DrivenBorders>>({});
+	async function loadDriven(key: string) {
+		const area = await api().drivenArea(key);
+		if (area) driven = { ...driven, [key]: drivenBorders(area) };
+	}
+	$effect(() => {
+		for (const key of new Set(data.laps.map((l) => l.trackKey ?? ''))) {
+			if (!key || key in edges) continue;
+			loadEdges(key)
+				.then((e) => {
+					edges = { ...edges, [key]: e };
+					// the map works without it
+					if (!e) loadDriven(key).catch(() => {});
+				})
+				.catch(() => (edges = { ...edges, [key]: null }));
+		}
+	});
+	/** both edges as one path, so the track between them fills with even-odd */
+	const edgePaths = new WeakMap<TrackEdges, Path2D>();
+	function edgePath(e: TrackEdges): Path2D {
+		let path = edgePaths.get(e);
+		if (!path) {
+			path = new Path2D();
+			for (const line of [e.left, e.right]) {
+				for (let i = 0; i < line.length; i += 2) {
+					if (i === 0) path.moveTo(line[i], line[i + 1]);
+					else path.lineTo(line[i], line[i + 1]);
+				}
+				path.closePath();
+			}
+			edgePaths.set(e, path);
+		}
+		return path;
+	}
 	const split = $derived(splitWanted && data.laps.length > 1);
 	/** steering wheel and gear in a frame with one lap, if any lap has them */
 	const hasSteering = $derived(
@@ -238,6 +279,10 @@
 		grid: string;
 		/** under lines coloured by value; laps without the value stay this grey */
 		casing: string;
+		/** the track between its edges */
+		track: string;
+		/** the edges (white lines) */
+		edge: string;
 	}
 
 	/**
@@ -249,7 +294,7 @@
 		width: number,
 		frame: Frame,
 		overview: boolean,
-		{ surface, page, muted, grid, casing }: Colors
+		{ surface, page, muted, grid, casing, track, edge }: Colors
 	) {
 		const ctx = canvas.getContext('2d');
 		if (!ctx) return;
@@ -285,6 +330,24 @@
 		ctx.scale(zoom, -zoom);
 		ctx.rotate(rotation);
 		ctx.translate(-centre.x, -centre.y);
+
+		// the track between its edges, under everything
+		const trackEdges = edges[focusLap.trackKey ?? ''];
+		if (trackEdges) {
+			const path = edgePath(trackEdges);
+			ctx.fillStyle = track;
+			ctx.fill(path, 'evenodd');
+			ctx.strokeStyle = edge;
+			ctx.lineWidth = 1.5 * px;
+			ctx.stroke(path);
+		} else {
+			// no edges: only a band, as it isn't where the track ends
+			const area = driven[focusLap.trackKey ?? ''];
+			if (area) {
+				ctx.fillStyle = track;
+				ctx.fill(edgePath(area), 'evenodd');
+			}
+		}
 
 		// lines: the others first, the reference on top
 		ctx.lineCap = 'round';
@@ -339,8 +402,8 @@
 			ctx.stroke();
 		}
 
-		// corner numbers, on the outside of the bend (before the cars, which
-		// go on top)
+		// turn labels (T1, T2, …), on the outside of the bend (before the
+		// cars, which go on top)
 		ctx.restore();
 		ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif';
 		ctx.textAlign = 'center';
@@ -355,7 +418,7 @@
 				y: HEIGHT / 2 - zoom * (dx * rs + dy * rc)
 			};
 		};
-		for (const c of corners) {
+		for (const c of turns) {
 			const i = Math.round(c.apexM / data.stepM);
 			const p = positionAt(focusLap, i);
 			const h = headingAt(focusLap, i, data.stepM, 8);
@@ -365,8 +428,13 @@
 			const d = 22 / zoom;
 			const s = toScreen({ x: p.x + Math.cos(out) * d, y: p.y + Math.sin(out) * d });
 			if (s.x < -20 || s.y < -20 || s.x > width + 20 || s.y > HEIGHT + 20) continue;
+			// a pill around the label
+			const label = `T${c.number}`;
+			const half = Math.max(0, ctx.measureText(label).width / 2 - 4);
 			ctx.beginPath();
-			ctx.arc(s.x, s.y, 10, 0, Math.PI * 2);
+			ctx.arc(s.x - half, s.y, 10, Math.PI / 2, (3 * Math.PI) / 2);
+			ctx.arc(s.x + half, s.y, 10, (3 * Math.PI) / 2, Math.PI / 2);
+			ctx.closePath();
 			ctx.fillStyle = page;
 			ctx.globalAlpha = 0.85;
 			ctx.fill();
@@ -375,7 +443,7 @@
 			ctx.lineWidth = 1;
 			ctx.stroke();
 			ctx.fillStyle = muted;
-			ctx.fillText(String(c.number), s.x, s.y + 0.5);
+			ctx.fillText(label, s.x, s.y + 0.5);
 		}
 		ctx.save();
 		ctx.translate(width / 2, HEIGHT / 2);
@@ -483,7 +551,9 @@
 			page: token('--color-zinc-950', '#161619'),
 			muted: token('--color-zinc-400', '#9f9fa9'),
 			grid: token('--color-zinc-800', '#2e2e33'),
-			casing: token('--color-zinc-700', '#3f3f46')
+			casing: token('--color-zinc-700', '#3f3f46'),
+			track: token('--color-zinc-800', '#2e2e33'),
+			edge: token('--color-zinc-600', '#52525c')
 		};
 		frames.forEach((frame, f) => {
 			const canvas = canvases[f];
@@ -585,6 +655,7 @@
 {#if hasMap}
 	<div class={['grid gap-2', split && 'lg:grid-cols-2']}>
 		{#each frames as frame, f (frame.focus)}
+			{@const area = driven[data.laps[frame.focus].trackKey ?? '']}
 			<div
 				bind:clientWidth={widths[f]}
 				class="relative overflow-hidden rounded border border-zinc-800"
@@ -720,44 +791,57 @@
 					{/if}
 				</div>
 
-				{#if f === 0 && coloring}
-					{@const legend = coloring.legend}
-					<!-- what the line colours mean -->
-					<div
-						class="absolute bottom-3 left-3 w-56 max-w-[calc(100%-1.5rem)] rounded border border-zinc-800 bg-zinc-950/85 px-3 py-2 text-xs"
-						role="group"
-						aria-label="Line colours"
-					>
-						<p class="mb-1.5 text-zinc-400">{legend.title}</p>
-						{#if legend.kind === 'ramp'}
-							<div class="h-2 rounded-sm" style:background={legend.gradient}></div>
-							<div class="mt-1 flex justify-between font-mono text-zinc-100 tabular-nums">
-								<span>{legend.min}</span><span>{legend.max}</span>
-							</div>
-							{#if legend.minNote || legend.maxNote}
-								<div class="flex justify-between text-zinc-500">
-									<span>{legend.minNote}</span><span>{legend.maxNote}</span>
+				<div
+					class="absolute bottom-3 left-3 flex max-w-[calc(100%-1.5rem)] flex-col items-start gap-2 text-xs"
+				>
+					{#if area}
+						<p
+							class="flex items-center gap-2 rounded border border-zinc-800 bg-zinc-950/85 px-3 py-2 text-zinc-400"
+							title="There are no track edges for this track. The band covers your own valid laps; the track can be wider."
+						>
+							<span class="inline-block h-2 w-3 shrink-0 rounded-sm bg-zinc-800"></span>
+							Driven area ({area.laps} of your laps)
+						</p>
+					{/if}
+					{#if f === 0 && coloring}
+						{@const legend = coloring.legend}
+						<!-- what the line colours mean -->
+						<div
+							class="w-56 max-w-full rounded border border-zinc-800 bg-zinc-950/85 px-3 py-2 text-xs"
+							role="group"
+							aria-label="Line colours"
+						>
+							<p class="mb-1.5 text-zinc-400">{legend.title}</p>
+							{#if legend.kind === 'ramp'}
+								<div class="h-2 rounded-sm" style:background={legend.gradient}></div>
+								<div class="mt-1 flex justify-between font-mono text-zinc-100 tabular-nums">
+									<span>{legend.min}</span><span>{legend.max}</span>
+								</div>
+								{#if legend.minNote || legend.maxNote}
+									<div class="flex justify-between text-zinc-500">
+										<span>{legend.minNote}</span><span>{legend.maxNote}</span>
+									</div>
+								{/if}
+							{:else}
+								<div class="flex flex-wrap gap-x-2.5 gap-y-1">
+									{#each legend.items as item (item.label)}
+										<span class="flex items-center gap-1">
+											<span class="inline-block h-2 w-3 rounded-sm" style:background={item.color}
+											></span>
+											<span class="text-zinc-300">{item.label}</span>
+										</span>
+									{/each}
 								</div>
 							{/if}
-						{:else}
-							<div class="flex flex-wrap gap-x-2.5 gap-y-1">
-								{#each legend.items as item (item.label)}
-									<span class="flex items-center gap-1">
-										<span class="inline-block h-2 w-3 rounded-sm" style:background={item.color}
-										></span>
-										<span class="text-zinc-300">{item.label}</span>
-									</span>
-								{/each}
-							</div>
-						{/if}
-						{#if coloring.missing.length > 0}
-							<p class="mt-1.5 text-amber-300">
-								No data in {coloring.missing.map((k) => labels[k]).join(', ')} (older recording?), drawn
-								grey dashed
-							</p>
-						{/if}
-					</div>
-				{/if}
+							{#if coloring.missing.length > 0}
+								<p class="mt-1.5 text-amber-300">
+									No data in {coloring.missing.map((k) => labels[k]).join(', ')} (older recording?), drawn
+									grey dashed
+								</p>
+							{/if}
+						</div>
+					{/if}
+				</div>
 
 				{#if f === 0}
 					<!-- view controls, for all frames -->

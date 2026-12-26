@@ -136,12 +136,25 @@ export interface LapTrace {
 	driver?: string | null;
 	/** The owner of a lap someone shared (server only) */
 	owner?: UserRef | null;
+	/** Track key of the lap's session; empty from older backends */
+	trackKey?: string;
 	/** The car setup the lap was driven with, if known and visible to the user */
 	setup?: LapSetup | null;
 	/** The lap has a setup, but its owner doesn't share it with the user (server only) */
 	setupHidden?: boolean;
 	/** The lap's session prescribed the setup (as far as the game says) */
 	fixedSetup?: boolean;
+}
+
+/**
+ * The area the user drove on a track, from their own valid laps, in the
+ * game's coordinates (pos_x, pos_y).
+ */
+export interface DrivenArea {
+	/** number of laps it's made of */
+	laps: number;
+	left: [number, number][];
+	right: [number, number][];
 }
 
 /** A lap's car setup as a list of settings, in the game's order. */
@@ -198,23 +211,23 @@ export interface CompareData {
 	units: Record<string, string>;
 	laps: LapTrace[];
 	/**
-	 * Corners of the reference lap and how each lap drives them; null if the
+	 * Turns of the reference lap and how each lap drives them; null if the
 	 * reference has no lateral acceleration
 	 */
-	corners?: CornerReport | null;
+	turns?: TurnReport | null;
 }
 
 export type TurnDirection = 'left' | 'right';
 
 /**
- * A corner, found on the reference lap; distances in metres from the line.
+ * A turn, found on the reference lap; distances in metres from the line.
  * Its segment runs from before the earliest braking, lift or turn-in of the
- * compared laps to the next corner's segment and includes the straight after
+ * compared laps to the next turn's segment and includes the straight after
  * it. The last one wraps around the line (segmentEndM < segmentStartM), so
  * the segment times add up to the lap time.
  */
-export interface Corner {
-	/** From 1 in driving order (Stintory's count, not the official turns) */
+export interface Turn {
+	/** From 1 in driving order from the start/finish line */
 	number: number;
 	direction: TurnDirection;
 	startM: number;
@@ -224,13 +237,23 @@ export interface Corner {
 	segmentStartM: number;
 	segmentEndM: number;
 	minRadiusM: number;
+	/** Id in Stintory's track data (not for a turn found on the reference lap) */
+	id?: string | null;
+	/** Official name, if the track data has one */
+	name?: string | null;
 }
 
 /**
- * How one lap drives one corner. Distances in metres from the line, speeds
+ * Where the turns come from: the track's official turns from Stintory's
+ * track data, or found on the reference lap.
+ */
+export type TurnSource = 'track' | 'detected';
+
+/**
+ * How one lap drives one turn. Distances in metres from the line, speeds
  * m/s, pedals 0–1; null where there is no data or the event doesn't happen.
  */
-export interface CornerLapStats {
+export interface TurnLapStats {
 	timeS: number | null;
 	/** vs. the reference, positive = slower */
 	timeLostS: number | null;
@@ -252,10 +275,12 @@ export interface CornerLapStats {
 	flatOut: boolean;
 }
 
-export interface CornerReport {
-	corners: Corner[];
+export interface TurnReport {
+	turns: Turn[];
+	/** Missing from older backends: detected */
+	source?: TurnSource;
 	/** Reference first, like {@link CompareData.laps} */
-	laps: { lapId: string; corners: CornerLapStats[] }[];
+	laps: { lapId: string; turns: TurnLapStats[] }[];
 }
 
 export interface ImportResult {
