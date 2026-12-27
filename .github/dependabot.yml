@@ -51,6 +51,10 @@ updates:
       # follows the Node.js version in CI and docker/Dockerfile
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # typescript-eslint and eslint-plugin-svelte don't work with
+      # TypeScript 7 yet
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
 
   # the workflows in .github/workflows; not the versions written inside them
   # (Node.js, the postgres service), those are changed by hand
