@@ -15,6 +15,18 @@ use crate::game::GameId;
 use crate::ids::{LapId, SessionId};
 use crate::session::{Lap, Session};
 
+/// Version of everything the desktop app and a server exchange: the API
+/// requests and answers the app uses (sync, devices, teams, sharing), the
+/// sessions and laps in them, and the telemetry files. The two only sync
+/// when both have the same one; their release versions may differ.
+///
+/// Increase it by one with every change that the other side has to know
+/// about: a new, renamed or removed field, a new enum value (such as a
+/// game), an endpoint, or another meaning of a value. The test
+/// `tests/sync_format.rs` fails when the data changed and this number didn't;
+/// it can't see changes of endpoints and meanings.
+pub const SYNC_VERSION: u32 = 1;
+
 /// The logged-in user.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

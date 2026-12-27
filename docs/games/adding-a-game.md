@@ -32,7 +32,7 @@ Adding the `GameId` variant first is a good start: the compiler then lists every
 - **The string form is permanent.** It is stored in the SQLite and Postgres databases, in spool file headers, in `.stintory` bundles and in track/car keys. Pick it once (`f1_25`, `lmu`, …) and never change it.
 - Mirror it in the frontend: the `GameId` union in `web/src/lib/api/types.ts` and the display name in `web/src/lib/format.ts`.
 
-Older app versions don't know the new id. Sync is no problem (the app and the server must run the same version, [§9.5](../ARCHITECTURE.md#95-sync-protocol-client-side-sy-sync)), but a `.stintory` file with the new game can't be imported into an older app.
+Older app versions don't know the new id. So increase the sync version (see [CONTRIBUTING.md](../../CONTRIBUTING.md#sync-version)): an app and a server where only one knows the game then don't sync ([§9.5](../ARCHITECTURE.md#95-sync-protocol-client-side-sy-sync)). A `.stintory` file with the new game can't be imported into an older app.
 
 ## 2. The adapter crate `sy-source-<game>`
 

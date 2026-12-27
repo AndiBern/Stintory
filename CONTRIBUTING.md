@@ -63,6 +63,22 @@ The Flatpak build uses Flathub's shared modules as a git submodule
 (`apps/desktop/flatpak/shared-modules`); the build script fetches it when
 it's missing.
 
+## Versions and releases
+
+Every night `main` is released if it has changed (`.github/workflows/release.yml`; it can also be started by hand). The workflow generates the version `YYYY.M.<release of the month>`, for example `2026.12.1`, and writes it into the files of the build only. In the repository the version stays `0.0.0`: don't change it, and don't create tags on `main`, because every tag counts as a release.
+
+### Sync version
+
+The desktop app and the server only sync when both have the same `SYNC_VERSION` (`crates/sy-model/src/remote.rs`). Increase it by one in every pull request that changes what they exchange:
+
+- the types of the API that the app uses (sync, devices, teams, sharing), including new enum values such as a game;
+- the endpoints themselves, or the meaning of a value;
+- the telemetry file format.
+
+A test compares the types in `sy-model` with `crates/sy-model/tests/sync_format/` and fails when they changed without a new sync version. It doesn't see endpoints, meanings, and types that only the server and the frontend define (teams, sharing settings), so check those yourself.
+
+Leave it alone otherwise: every increase makes users update the app and the server together.
+
 ## Pull requests
 
 - Keep PRs focused. Add tests for new behavior.

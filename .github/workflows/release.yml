@@ -1,51 +1,80 @@
 # SPDX-FileCopyrightText: 2026 The Stintory Contributors
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# Release build, started by publishing a release on GitHub (Releases →
-# Draft a new release: pick or create a tag like v0.4.0 on the branch to
-# release, then Publish release). It builds from that tag and
+# Releases main every night if it has changed, or when started by hand
+# (Actions → Release → Run workflow). The workflow generates the version,
+# stamps it into the files (scripts/stamp-version.sh, not committed) and
 #
-# - attaches the desktop app to the release: the Windows installer (NSIS)
-#   and the Linux Flatpak (scripts/build-flatpak.sh);
+# - builds the desktop app: the Windows installer (NSIS) and the Linux
+#   Flatpak (scripts/build-flatpak.sh);
 # - pushes the server image to the repository's packages
-#   (ghcr.io/<owner>/stintory-server, tagged with the version and latest).
+#   (ghcr.io/<owner>/stintory-server, tagged with the version and latest);
+# - creates the git tag and the release with its notes and the app's files.
 #
-# The tag has to match the version in Cargo.toml (with or without a leading
-# v): the app and the server only sync on the same version, so a release
-# must not carry another version than its files.
+# The tag comes last, so a failed build leaves no tag and the next night
+# tries again. Every tag on the newest commit counts as a release.
+#
+# Whether an app and a server can sync doesn't depend on this version but on
+# SYNC_VERSION (crates/sy-model/src/remote.rs); the release notes name it.
 
 name: Release
 
+# Versions are YYYY.M.<release of the month>, e.g. 2026.12.57. Always three
+# parts and valid semver, so Cargo takes them and Renovate can compare them.
 on:
-  release:
-    types: [published]
+  schedule:
+    - cron: "0 2 * * *" # UTC
+  workflow_dispatch:
 
 permissions:
-  contents: write # attach files to the release
-  packages: write # push the server image
+  contents: read
+
+# Never cancel a release halfway: the image could be pushed without its tag.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
-  TAG: ${{ github.event.release.tag_name }}
 
 jobs:
   version:
-    name: Check the version
+    name: Generate the version
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      # empty if there is nothing to release: the other jobs are skipped
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-      - name: Tag matches Cargo.toml
+        with:
+          fetch-depth: 0 # with all tags
+          fetch-tags: true
+      # Counts up from the highest tag of this month, so it starts at 1
+      # every month.
+      - name: Generate the version
+        id: version
+        shell: bash
         run: |
-          version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -n 1)
-          if [ "${TAG#v}" != "$version" ]; then
-            echo "::error::The tag $TAG doesn't match the version in Cargo.toml ($version). Bump the version or use the tag v$version."
-            exit 1
+          set -euo pipefail
+          RELEASED=$(git tag --points-at HEAD)
+          if [[ -n "$RELEASED" ]]; then
+            echo "Already released as ${RELEASED//$'\n'/, }, nothing to do."
+            exit 0
           fi
+          PREFIX=$(date -u +%Y.%-m)
+          LAST=$(git tag --list "$PREFIX.*" --sort=-v:refname | sed -n 1p)
+          LAST=${LAST##*.}
+          VERSION="$PREFIX.$(( ${LAST:-0} + 1 ))"
+          echo "Releasing $VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
   windows:
     name: Windows installer
     needs: version
+    if: needs.version.outputs.version != ''
     runs-on: windows-latest
+    timeout-minutes: 90
     defaults:
       run:
         shell: bash
@@ -55,22 +84,30 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - name: Stamp the version
+        run: sh scripts/stamp-version.sh "${{ needs.version.outputs.version }}"
       - run: npm ci
       # builds the frontend first (beforeBuildCommand)
       - run: npx tauri build --bundles nsis
-      - name: Attach to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" target/release/bundle/nsis/*-setup.exe --clobber
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 1
 
   linux:
     name: Linux Flatpak
     needs: version
+    if: needs.version.outputs.version != ''
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: true # apps/desktop/flatpak/shared-modules
+      - name: Stamp the version
+        run: sh scripts/stamp-version.sh "${{ needs.version.outputs.version }}"
       # in the repo, so the target goes to the toolchain of rust-toolchain.toml
       - run: rustup target add x86_64-pc-windows-gnu
       - name: Install flatpak-builder and MinGW
@@ -80,17 +117,29 @@ jobs:
           # Ubuntu's AppArmor stops bubblewrap from creating the build sandbox
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: npm run build:desktop:linux -- --disable-rofiles-fuse
-      - name: Attach to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" target/flatpak/*.flatpak --clobber
+      - uses: actions/upload-artifact@v7
+        with:
+          name: linux
+          path: target/flatpak/*.flatpak
+          if-no-files-found: error
+          retention-days: 1
 
+  # After the app's builds: the push moves `latest`, which must not happen
+  # when one of them fails and there is no release.
   server:
     name: Server image
-    needs: version
+    needs: [version, windows, linux]
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write # push the server image
+    outputs:
+      image: ${{ steps.image.outputs.name }}:${{ steps.meta.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+      - name: Stamp the version
+        run: sh scripts/stamp-version.sh "${{ needs.version.outputs.version }}"
       # image names must be lowercase
       - name: Image name
         id: image
@@ -99,10 +148,10 @@ jobs:
         id: meta
         with:
           images: ${{ steps.image.outputs.name }}
-          # 0.4.0, 0.4 and latest (only 0.4.0-beta.1 for such versions)
           tags: |
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=${{ needs.version.outputs.version }}
+          flavor: |
+            latest=true
           labels: |
             org.opencontainers.image.title=Stintory server
             org.opencontainers.image.licenses=AGPL-3.0-or-later
@@ -121,3 +170,49 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  release:
+    name: Create the release
+    needs: [version, windows, linux, server]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the tag and the release
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      IMAGE: ${{ needs.server.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # the notes list the commits since the last tag
+          fetch-tags: true
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Generate the release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          PREV=$(git describe --tags --abbrev=0 2>/dev/null || true)
+          SYNC=$(sed -n 's/^pub const SYNC_VERSION: u32 = \([0-9]*\);.*/\1/p' crates/sy-model/src/remote.rs)
+          [[ -n "$SYNC" ]] || { echo "::error::SYNC_VERSION not found"; exit 1; }
+          {
+            echo "## Changes${PREV:+ since ${PREV}}"
+            echo
+            git log --no-merges --pretty='- %s (%h)' "${PREV:+${PREV}..}HEAD"
+            echo
+            echo "**Sync version:** ${SYNC} (the app syncs with every server of the same sync version)"
+            echo
+            echo "**Server image:** \`${IMAGE}\`"
+          } > release-notes.md
+          cat release-notes.md
+      # Also creates the git tag on the built commit, after the upload of
+      # the files.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$VERSION" dist/* \
+            --target "$GITHUB_SHA" \
+            --title "Stintory $VERSION" \
+            --notes-file release-notes.md

@@ -147,15 +147,13 @@
 				<p class="font-medium">
 					{#if s.updateNeeded === 'app'}
 						Update the app to sync
-					{:else if s.updateNeeded === 'server'}
-						Update the server to sync
 					{:else}
-						Update the app or the server to sync
+						Update the server to sync
 					{/if}
 				</p>
 				<p class="mt-1 text-amber-200/80">
-					The app and the server only sync when both run the same version. Syncing resumes once they
-					match.
+					These versions of the app and the server exchange different data. Syncing resumes after
+					the update.
 				</p>
 			</div>
 		{/if}

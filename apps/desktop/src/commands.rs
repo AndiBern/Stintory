@@ -72,6 +72,7 @@ pub fn get_info() -> AppInfo {
     AppInfo {
         name: "Stintory".to_owned(),
         version: env!("CARGO_PKG_VERSION").to_owned(),
+        sync_version: sy_model::remote::SYNC_VERSION,
         backend: BackendKind::Desktop,
     }
 }

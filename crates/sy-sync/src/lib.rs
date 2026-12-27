@@ -6,8 +6,8 @@
 //! - [`DeviceLogin`]: connect a desktop app through the system browser
 //!   (loopback redirect + PKCE);
 //! - [`Client`]: the server's device and sync API;
-//! - [`check_version`]: the app and the server only sync when both run the
-//!   same version;
+//! - [`check_version`]: the app and the server only sync when both have the
+//!   same sync version;
 //! - [`sync_once`]: push local changes, pull the other devices' changes,
 //!   drop kept laps of others that aren't shared anymore;
 //! - [`fetch_shared_session`]: keep a session someone shared as a reference.

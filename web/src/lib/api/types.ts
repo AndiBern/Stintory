@@ -13,7 +13,10 @@ export type SessionType = 'practice' | 'qualifying' | 'race' | 'time_trial' | 'o
 
 export interface AppInfo {
 	name: string;
+	/** Release version, e.g. 2026.12.1 */
 	version: string;
+	/** The app and the server only sync when both have the same one */
+	syncVersion: number;
 	backend: BackendKind;
 }
 
@@ -503,7 +506,7 @@ export interface AuditEntry {
 export type SyncState = 'disconnected' | 'connecting' | 'idle' | 'syncing';
 
 /** Which side to update before the app and the server sync again. */
-export type UpdateNeeded = 'app' | 'server' | 'app_or_server';
+export type UpdateNeeded = 'app' | 'server';
 
 export interface SyncStatus {
 	state: SyncState;
@@ -517,9 +520,9 @@ export interface SyncStatus {
 	lastPushed: number;
 	lastPulled: number;
 	lastError: string | null;
-	/** Known once the app talked to the server */
+	/** Release version; known once the app talked to the server */
 	serverVersion: string | null;
-	/** Set when the app and the server run different versions (no sync then) */
+	/** Set when the app and the server have different sync versions (no sync then) */
 	updateNeeded: UpdateNeeded | null;
 }
 

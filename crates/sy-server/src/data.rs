@@ -18,6 +18,7 @@ use sy_model::api::{
     LapSummary, SessionDetail, SessionSummary,
 };
 use sy_model::bundle::BundleReader;
+use sy_model::remote::SYNC_VERSION;
 use sy_model::{GameId, Lap, LapId, LapTelemetry, Origin, Session, SessionId};
 use tokio_postgres::Row;
 use uuid::Uuid;
@@ -31,6 +32,7 @@ pub async fn info() -> Json<AppInfo> {
     Json(AppInfo {
         name: "Stintory".into(),
         version: env!("CARGO_PKG_VERSION").into(),
+        sync_version: SYNC_VERSION,
         backend: BackendKind::Server,
     })
 }

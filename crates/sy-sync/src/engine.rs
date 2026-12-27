@@ -26,7 +26,7 @@ const PULL_BATCH: u32 = 500;
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SyncReport {
-    /// The server's version (the same as this client's)
+    /// The server's release version
     pub server_version: String,
     /// Sessions sent to the server
     pub pushed_sessions: u32,

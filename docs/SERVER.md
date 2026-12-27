@@ -35,9 +35,13 @@ docker compose -f docker/compose.yml --env-file docker/.env pull
 docker compose -f docker/compose.yml --env-file docker/.env up -d
 ```
 
-Each release is also tagged with its version (`:0.4.0`, `:0.4`). The app only
-syncs with a server of exactly its own version, so pin a version tag if you
-don't want the server to move ahead of your app on the next `pull`.
+Each release is also tagged with its version, `<year>.<month>.<release of the
+month>` (`:2026.12.1`). The app and the server don't need the same release, but
+they only sync when both have the same **sync version**: a number that goes up
+when the data they exchange changes. The
+[release notes](https://github.com/AndiBern/Stintory/releases) name it, and both
+show it under Settings → About. Pin a version tag if you don't want the server
+to move ahead of your app on the next `pull`.
 
 The server listens on `127.0.0.1:8080`. Point your reverse proxy at it, for
 example with Caddy:
