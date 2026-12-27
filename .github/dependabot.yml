@@ -16,7 +16,8 @@ updates:
       interval: weekly
     cooldown:
       default-days: 1
-    versioning-strategy: increase-if-necessary
+    # for cargo, auto raises a requirement only if necessary
+    versioning-strategy: auto
     # transitive crates in Cargo.lock too, not only direct dependencies
     allow:
       - dependency-type: all
