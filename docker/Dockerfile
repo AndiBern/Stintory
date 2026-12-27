@@ -7,14 +7,16 @@
 # --- web UI ---------------------------------------------------------------
 FROM node:26-trixie-slim AS web
 WORKDIR /src
-COPY package.json package-lock.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY web/package.json web/
+# the pnpm version is in package.json (packageManager)
+RUN npm install --global "$(node -p 'require("./package.json").packageManager.split("+")[0]')"
 # the desktop CLI (root devDependency) is not needed here
-RUN npm ci --workspace web --include-workspace-root=false --ignore-scripts
+RUN pnpm install --frozen-lockfile --filter @stintory/web --ignore-scripts
 COPY web/ web/
 # the tracks' edge lines, imported by the web UI
 COPY assets/tracks/ assets/tracks/
-RUN npm run build -w web
+RUN pnpm -C web build
 
 # --- server ---------------------------------------------------------------
 FROM rust:1.100-slim-trixie AS server

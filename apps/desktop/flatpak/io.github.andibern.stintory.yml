@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
 # Flatpak of the desktop app, the only Linux package. Built by
-# scripts/build-flatpak.sh (npm run build:desktop:linux), which cross-builds
+# scripts/build-flatpak.sh (pnpm build:desktop:linux), which cross-builds
 # sy-bridge.exe first: the SDK has no MinGW compiler.
 #
 # The build downloads its dependencies (rustup with the toolchain from
@@ -53,9 +53,12 @@ modules:
     build-commands:
       - curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs
         | sh -s -- -y --profile minimal --default-toolchain none --no-modify-path
-      - npm ci
+      # the pnpm version is in package.json (packageManager)
+      - npm install --global --prefix /run/build/stintory/.pnpm
+        "$(node -p 'require("./package.json").packageManager.split("+")[0]')"
+      - PATH="/run/build/stintory/.pnpm/bin:$PATH" pnpm install --frozen-lockfile
       # builds the frontend first (beforeBuildCommand)
-      - PATH="$CARGO_HOME/bin:$PATH" npx tauri build --no-bundle -- --locked
+      - PATH="/run/build/stintory/.pnpm/bin:$CARGO_HOME/bin:$PATH" pnpm tauri build --no-bundle -- --locked
       - install -Dm755 target/release/stintory /app/bin/stintory
       - ln -s stintory /app/bin/io.github.andibern.stintory
       # install_bridge finds it next to the app and copies it to the data

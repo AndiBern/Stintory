@@ -92,6 +92,14 @@ ignore = [
   { id = "RUSTSEC-2026-0370", reason = "zvariant via zbus (keyring, tauri-plugin-opener), unmaintained only" },
   { id = "RUSTSEC-2026-0371", reason = "zbus_names via zbus (keyring, tauri-plugin-opener), unmaintained only" },
   { id = "RUSTSEC-2026-0372", reason = "zvariant_derive via zbus (keyring, tauri-plugin-opener), unmaintained only" },
+  # Denial of service: a message with an unknown header field stops a zbus
+  # connection. Fixed only in zbus 6.9; the Tauri plugins and keyring need
+  # zbus 5. The app uses only the session bus, where just programs of the same
+  # user can send it messages. At worst, a second start can't show the running
+  # app's window and the keychain can't be reached until the app restarts; no
+  # data leaks. Goes away when keyring, tauri-plugin-opener and
+  # tauri-plugin-single-instance move to zbus 6.
+  { id = "RUSTSEC-2026-0724", reason = "zbus 5 via keyring and Tauri plugins, no fixed 5.x release; session bus only, same user" },
   # "unmaintained" notice for chrono (all versions, no fixed release). We do
   # not use it directly; arrow-array and parquet depend on it non-optionally
   # (already on the latest arrow/parquet). Goes away when arrow moves off it.

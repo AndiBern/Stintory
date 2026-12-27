@@ -31,7 +31,8 @@ updates:
       arrow:
         patterns: ["arrow-*", "parquet"]
 
-  # the root package.json with its workspace web/
+  # the root package.json with its workspace web/; npm is also Dependabot's name
+  # for pnpm
   - package-ecosystem: npm
     directory: /
     schedule:

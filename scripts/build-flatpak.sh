@@ -34,7 +34,7 @@ version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -n 1)
 out=target/flatpak
 mkdir -p "$out"
 
-npm run build:bridge
+pnpm build:bridge
 # the manifest takes it from target/flatpak/, wherever CARGO_TARGET_DIR points
 cp "${CARGO_TARGET_DIR:-target}/x86_64-pc-windows-gnu/release/sy-bridge.exe" "$out/"
 
