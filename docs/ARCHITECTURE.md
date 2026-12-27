@@ -367,7 +367,7 @@ GET/POST /admin/users  PATCH /admin/users/{id} (disable, reset password/2FA, adm
 
 ### 9.6 Deployment
 - `docker-compose.yml`: `stintory-server` + `postgres`. Volume for blobs. Env vars for public base URL (= WebAuthn origin/RP ID), secret key (TOTP encryption, cookies), admin bootstrap, registration mode (closed / invite-only / open).
-- TLS via the user's reverse proxy (Caddy/Traefik/nginx). Documented, not built in. It is required for passkeys and secure cookies.
+- TLS via the user's reverse proxy (Caddy/Traefik/nginx). Documented, not built in. It is required for passkeys and secure cookies. The app and the server's own HTTPS requests offer post-quantum key exchange (X25519MLKEM768) first and fall back to classic key exchange; whether a connection uses it depends on the proxy.
 - The server connects to Postgres without TLS: Postgres runs next to it (compose network or the same host).
 - Note in docs: the server admin can technically read all data on their server. That is fine for self-hosting, but we state it.
 
