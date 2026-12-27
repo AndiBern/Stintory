@@ -311,10 +311,7 @@ impl reqwest::dns::Resolve for PublicOnly {
 fn http() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
-        // deprecated only for its lack of post-quantum key exchange; the
-        // alternative (aws-lc-rs) needs more build tools
-        #[allow(deprecated)]
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             // a proxy from the environment would resolve the host itself,

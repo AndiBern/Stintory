@@ -67,16 +67,14 @@ impl SyncError {
     }
 }
 
-/// Uses `ring` for TLS: pure Rust plus small C parts, builds everywhere
-/// without extra tools. Certificates are checked against the operating
+/// Uses `aws-lc-rs` for TLS: it offers post-quantum key exchange first (with
+/// the classic ones for servers without it), and needs only a C compiler to
+/// build. Certificates are checked against the operating
 /// system's trust store.
 fn install_crypto_provider() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        // deprecated only for its lack of post-quantum key exchange; the
-        // alternative (aws-lc-rs) needs more build tools
-        #[allow(deprecated)]
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
     });
 }
 
@@ -329,6 +327,15 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn offers_post_quantum_key_exchange_first() {
+        install_crypto_provider();
+        let provider = rustls::crypto::CryptoProvider::get_default().unwrap();
+        let groups: Vec<_> = provider.kx_groups.iter().map(|g| g.name()).collect();
+        assert_eq!(groups[0], rustls::NamedGroup::X25519MLKEM768);
+        assert!(groups.contains(&rustls::NamedGroup::X25519), "{groups:?}");
+    }
 
     #[test]
     fn server_urls() {
