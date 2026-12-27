@@ -2,9 +2,7 @@
 	"name": "stintory",
 	"private": true,
 	"license": "AGPL-3.0-or-later",
-	"workspaces": [
-		"web"
-	],
+	"packageManager": "pnpm@12.26.0",
 	"scripts": {
 		"dev:desktop": "tauri dev",
 		"build:desktop": "tauri build",

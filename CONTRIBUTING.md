@@ -43,7 +43,7 @@ Want to add a game? [docs/games/adding-a-game.md](docs/games/adding-a-game.md) l
 
 Requirements:
 - Rust (stable, via `rustup`; the version is pinned in `rust-toolchain.toml`)
-- Node.js ≥ 24 + npm
+- Node.js ≥ 24 + [pnpm](https://pnpm.io/installation) (the version is pinned in `package.json`)
 - Linux: WebKitGTK 4.1 and GTK 3 development packages, see the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
   - openSUSE: `sudo zypper install webkitgtk3-devel gtk3-devel libsoup-devel librsvg-devel libayatana-appindicator3-devel libopenssl-devel`
   - Debian/Ubuntu: `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev libssl-dev`
@@ -51,12 +51,12 @@ Requirements:
 Common commands:
 
 ```sh
-npm ci                                  # install frontend + Tauri CLI
+pnpm install                            # install frontend + Tauri CLI
 cargo test --workspace                  # Rust tests
-npm run check -w web && npm run lint -w web && npm run test:unit -w web -- --run
-npm run dev:desktop                     # run the desktop app with hot reload
-npm run build:bridge                    # sy-bridge.exe for Proton (needs MinGW-w64, docs/games/proton.md)
-npm run build:desktop:linux             # the Linux Flatpak (needs flatpak-builder, docs/games/proton.md)
+pnpm -C web check && pnpm -C web lint && pnpm -C web test:unit --run
+pnpm dev:desktop                        # run the desktop app with hot reload
+pnpm build:bridge                       # sy-bridge.exe for Proton (needs MinGW-w64, docs/games/proton.md)
+pnpm build:desktop:linux                # the Linux Flatpak (needs flatpak-builder, docs/games/proton.md)
 ```
 
 The Flatpak build uses Flathub's shared modules as a git submodule

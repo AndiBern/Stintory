@@ -49,16 +49,16 @@ To update, install the file from the newer release the same way.
 
 ### Build from source
 
-Install the requirements listed in [CONTRIBUTING.md](CONTRIBUTING.md#development-setup) (Rust, Node.js and, on Linux, the WebKitGTK packages). Then:
+Install the requirements listed in [CONTRIBUTING.md](CONTRIBUTING.md#development-setup) (Rust, Node.js, pnpm and, on Linux, the WebKitGTK packages). Then:
 
 ```sh
 git clone https://github.com/AndiBern/Stintory.git
 cd Stintory
-npm ci
+pnpm install
 ```
 
-- **Windows:** `npm run build:desktop` builds the installer in `target/release/bundle/nsis/`.
-- **Linux:** `npm run build:desktop:linux` builds the Flatpak in `target/flatpak/`. This also needs `flatpak-builder` and the MinGW-w64 cross compiler for `sy-bridge.exe` (see [docs/games/proton.md](docs/games/proton.md)). Install the result with `flatpak install --user` as shown above.
+- **Windows:** `pnpm build:desktop` builds the installer in `target/release/bundle/nsis/`.
+- **Linux:** `pnpm build:desktop:linux` builds the Flatpak in `target/flatpak/`. This also needs `flatpak-builder` and the MinGW-w64 cross compiler for `sy-bridge.exe` (see [docs/games/proton.md](docs/games/proton.md)). Install the result with `flatpak install --user` as shown above.
 
 ## Documentation
 

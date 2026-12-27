@@ -226,17 +226,17 @@ cargo run --release -p sy-bridge --example client        # native
 ## Building
 
 ```sh
-npm run build:bridge          # target/x86_64-pc-windows-gnu/release/sy-bridge.exe
-npm run build:desktop:linux   # the Flatpak with sy-bridge.exe inside
+pnpm build:bridge          # target/x86_64-pc-windows-gnu/release/sy-bridge.exe
+pnpm build:desktop:linux   # the Flatpak with sy-bridge.exe inside
 ```
 
-`npm run build:bridge` adds the Rust target `x86_64-pc-windows-gnu` to the
+`pnpm build:bridge` adds the Rust target `x86_64-pc-windows-gnu` to the
 toolchain of `rust-toolchain.toml` when it's missing, also after a toolchain
 update.
 
 The Linux app is a **Flatpak** (`apps/desktop/flatpak/`) on the GNOME
 runtime, which brings WebKitGTK and the other libraries, so the same file
-runs on every distribution with Flatpak. `npm run build:desktop:linux`
+runs on every distribution with Flatpak. `pnpm build:desktop:linux`
 (`scripts/build-flatpak.sh`) needs `flatpak-builder` (the distribution's
 package or `flatpak install --user flathub org.flatpak.Builder`) and the
 MinGW-w64 cross compiler (Debian/Ubuntu: `gcc-mingw-w64-x86-64`; openSUSE:

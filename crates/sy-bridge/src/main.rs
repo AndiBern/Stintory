@@ -100,7 +100,7 @@ fn games(args: &Args) -> Result<Vec<Box<dyn Game>>, String> {
     }
     #[cfg(not(windows))]
     {
-        Err("sy-bridge reads games inside a Wine/Proton prefix; this is the Linux build. Build it for Windows (npm run build:bridge), or try it with --simulate-lmu.".into())
+        Err("sy-bridge reads games inside a Wine/Proton prefix; this is the Linux build. Build it for Windows (pnpm build:bridge), or try it with --simulate-lmu.".into())
     }
 }
 

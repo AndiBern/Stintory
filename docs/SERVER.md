@@ -277,7 +277,7 @@ docker compose -f docker/compose.dev.yml up -d   # Postgres on 127.0.0.1:55432
 export STINTORY_TEST_DATABASE_URL=postgres://stintory:stintory@127.0.0.1:55432/stintory
 cargo test -p sy-server                           # API tests, one schema each
 
-npm run build -w web
+pnpm -C web build
 STINTORY_DATABASE_URL=$STINTORY_TEST_DATABASE_URL STINTORY_SECRET_KEY=$(openssl rand -base64 32) \
 STINTORY_ADMIN_USERNAME=admin STINTORY_ADMIN_PASSWORD='admin password 123' \
 cargo run -p sy-server

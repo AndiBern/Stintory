@@ -483,7 +483,7 @@ pub fn install_bridge(resource_dir: Option<&Path>, data_dir: &Path) -> Result<Pa
             Ok(target)
         } else {
             Err(format!(
-                "This build of Stintory doesn't include {BRIDGE_EXE}. Build it with `npm run build:bridge`, or put it at {}.",
+                "This build of Stintory doesn't include {BRIDGE_EXE}. Build it with `pnpm build:bridge`, or put it at {}.",
                 target.display()
             ))
         };
@@ -947,7 +947,7 @@ mod tests {
             .is_some_and(|p| p.exists());
         if !dev_build && std::env::var_os("STINTORY_BRIDGE_EXE").is_none() {
             let e = install_bridge(Some(&resources), &data).unwrap_err();
-            assert!(e.contains("npm run build:bridge"), "{e}");
+            assert!(e.contains("pnpm build:bridge"), "{e}");
 
             std::fs::write(resources.join(BRIDGE_EXE), b"v1").unwrap();
             assert_eq!(install_bridge(Some(&resources), &data).unwrap(), target);
