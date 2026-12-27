@@ -863,53 +863,6 @@ impl RecorderStatus {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use time::macros::datetime;
-
-    #[test]
-    fn session_summary_uses_frontend_field_names() {
-        let s = SessionSummary {
-            id: SessionId::new(),
-            game: GameId::F1_25,
-            track_key: "f1_25:10".into(),
-            track_name: "Spa".into(),
-            car_key: "f1_25:0/13".into(),
-            car_name: "Mercedes".into(),
-            session_type: SessionType::TimeTrial,
-            started_at: datetime!(2026-11-10 18:00:00 UTC),
-            lap_count: 12,
-            best_lap_ms: Some(83_456),
-            origin: OriginView::Imported {
-                driver_name: Some("Max".into()),
-            },
-            shared: false,
-        };
-        let v = serde_json::to_value(&s).unwrap();
-        for key in [
-            "id",
-            "game",
-            "trackKey",
-            "carKey",
-            "trackName",
-            "carName",
-            "sessionType",
-            "startedAt",
-            "lapCount",
-            "bestLapMs",
-            "origin",
-        ] {
-            assert!(v.get(key).is_some(), "missing {key} in {v}");
-        }
-        assert_eq!(v["game"], "f1_25");
-        assert_eq!(
-            v["origin"],
-            serde_json::json!({"kind": "imported", "driverName": "Max"})
-        );
-    }
-}
-
 /// What the desktop app's sync with a server is doing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -984,5 +937,52 @@ impl SyncStatus {
             server_version: None,
             update_needed: None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use time::macros::datetime;
+
+    #[test]
+    fn session_summary_uses_frontend_field_names() {
+        let s = SessionSummary {
+            id: SessionId::new(),
+            game: GameId::F1_25,
+            track_key: "f1_25:10".into(),
+            track_name: "Spa".into(),
+            car_key: "f1_25:0/13".into(),
+            car_name: "Mercedes".into(),
+            session_type: SessionType::TimeTrial,
+            started_at: datetime!(2026-11-10 18:00:00 UTC),
+            lap_count: 12,
+            best_lap_ms: Some(83_456),
+            origin: OriginView::Imported {
+                driver_name: Some("Max".into()),
+            },
+            shared: false,
+        };
+        let v = serde_json::to_value(&s).unwrap();
+        for key in [
+            "id",
+            "game",
+            "trackKey",
+            "carKey",
+            "trackName",
+            "carName",
+            "sessionType",
+            "startedAt",
+            "lapCount",
+            "bestLapMs",
+            "origin",
+        ] {
+            assert!(v.get(key).is_some(), "missing {key} in {v}");
+        }
+        assert_eq!(v["game"], "f1_25");
+        assert_eq!(
+            v["origin"],
+            serde_json::json!({"kind": "imported", "driverName": "Max"})
+        );
     }
 }

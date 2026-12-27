@@ -8,7 +8,7 @@ members = ["crates/*", "apps/desktop", "tools/*"]
 [workspace.package]
 version = "0.0.0"
 edition = "2024"
-rust-version = "1.100"
+rust-version = "1.101"
 authors = ["The Stintory Contributors"]
 # Each crate sets its own `license` (see docs/ARCHITECTURE.md §12.1).
 
