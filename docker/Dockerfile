@@ -5,7 +5,7 @@
 #   docker build -f docker/Dockerfile -t stintory-server .
 
 # --- web UI ---------------------------------------------------------------
-FROM node:24-trixie-slim AS web
+FROM node:26-trixie-slim AS web
 WORKDIR /src
 COPY package.json package-lock.json ./
 COPY web/package.json web/
