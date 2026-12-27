@@ -55,7 +55,6 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - uses: dtolnay/rust-toolchain@stable
       - run: npm ci
       # builds the frontend first (beforeBuildCommand)
       - run: npx tauri build --bundles nsis

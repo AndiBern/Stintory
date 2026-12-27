@@ -61,9 +61,6 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
       # The desktop app embeds the built frontend at compile time.
       - run: npm ci
@@ -84,9 +81,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential pkg-config gcc-mingw-w64-x86-64
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
       # in the repo, so the targets go to the toolchain of rust-toolchain.toml
       - run: rustup target add x86_64-pc-windows-msvc x86_64-pc-windows-gnu
       - uses: Swatinem/rust-cache@v2
@@ -110,7 +104,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends pipx
           pipx run reuse lint
-      - uses: dtolnay/rust-toolchain@stable
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny
