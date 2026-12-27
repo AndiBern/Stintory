@@ -278,7 +278,7 @@ fn appindicator_available() -> bool {
         .iter()
         // SAFETY: loads a system library whose initializers have no
         // preconditions; libappindicator-sys loads the same one later.
-        .any(|lib| unsafe { libloading::Library::new(lib) }.is_ok())
+        .any(|lib| unsafe { libloading::Library::new(*lib) }.is_ok())
 }
 
 #[cfg(test)]
