@@ -5167,7 +5167,7 @@ checksum = "ff7589a1859b09232522bb9edf076ca7fcf14ded96685d3fa629db73023ffbb7"
 
 [[package]]
 name = "stintory-desktop"
-version = "0.7.0"
+version = "0.0.0"
 dependencies = [
  "dirs",
  "keyring",
@@ -5257,7 +5257,7 @@ dependencies = [
 
 [[package]]
 name = "sy-analysis"
-version = "0.7.0"
+version = "0.0.0"
 dependencies = [
  "serde_json",
  "sy-model",
@@ -5267,7 +5267,7 @@ dependencies = [
 
 [[package]]
 name = "sy-bridge"
-version = "0.7.0"
+version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5284,7 +5284,7 @@ dependencies = [
 
 [[package]]
 name = "sy-capture"
-version = "0.7.0"
+version = "0.0.0"
 dependencies = [
  "serde_json",
  "sy-analysis",
@@ -5303,7 +5303,7 @@ dependencies = [
 
 [[package]]
 name = "sy-mcp"
-version = "0.7.0"
+version = "0.0.0"
 dependencies = [
  "serde_json",
  "sy-model",
@@ -5313,7 +5313,7 @@ dependencies = [
 
 [[package]]
 name = "sy-model"
-version = "0.7.0"
+version = "0.0.0"
 dependencies = [
  "arrow-array",
  "arrow-schema",
@@ -5331,7 +5331,7 @@ dependencies = [
 
 [[package]]
 name = "sy-server"
-version = "0.7.0"
+version = "0.0.0"
 dependencies = [
  "argon2",
  "axum",
@@ -5373,7 +5373,7 @@ dependencies = [
 
 [[package]]
 name = "sy-source-f1"
-version = "0.7.0"
+version = "0.0.0"
 dependencies = [
  "serde_json",
  "sy-model",
@@ -5384,7 +5384,7 @@ dependencies = [
 
 [[package]]
 name = "sy-source-iracing"
-version = "0.7.0"
+version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5397,7 +5397,7 @@ dependencies = [
 
 [[package]]
 name = "sy-source-lmu"
-version = "0.7.0"
+version = "0.0.0"
 dependencies = [
  "libc",
  "serde_json",
@@ -5411,7 +5411,7 @@ dependencies = [
 
 [[package]]
 name = "sy-store"
-version = "0.7.0"
+version = "0.0.0"
 dependencies = [
  "rusqlite",
  "serde",
@@ -5425,7 +5425,7 @@ dependencies = [
 
 [[package]]
 name = "sy-sync"
-version = "0.7.0"
+version = "0.0.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -5451,7 +5451,7 @@ dependencies = [
 
 [[package]]
 name = "sy-track-edges"
-version = "0.7.0"
+version = "0.0.0"
 dependencies = [
  "serde_json",
  "sy-capture",
@@ -5461,7 +5461,7 @@ dependencies = [
 
 [[package]]
 name = "sy-tracks"
-version = "0.7.0"
+version = "0.0.0"
 dependencies = [
  "serde_json",
 ]

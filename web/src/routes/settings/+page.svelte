@@ -226,6 +226,8 @@
 				<dd>{i.name}</dd>
 				<dt class="text-zinc-400">Version</dt>
 				<dd>{i.version}</dd>
+				<dt class="text-zinc-400">Sync version</dt>
+				<dd>{i.syncVersion}</dd>
 				<dt class="text-zinc-400">Backend</dt>
 				<dd>{i.backend}</dd>
 			</dl>

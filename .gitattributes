@@ -1,0 +1,6 @@
+# SPDX-FileCopyrightText: 2026 The Stintory Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# sh doesn't run scripts with CRLF line endings, which Git for Windows
+# (also on GitHub's Windows runners) would check out
+*.sh text eol=lf

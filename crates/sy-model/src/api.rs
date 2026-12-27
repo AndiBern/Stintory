@@ -33,8 +33,12 @@ pub enum BackendKind {
 pub struct AppInfo {
     /// Application name
     pub name: String,
-    /// Version of the backend
+    /// Release version of the backend, e.g. `2026.12.1`
     pub version: String,
+    /// The backend's [`crate::remote::SYNC_VERSION`]; 0 for servers from
+    /// before it existed (up to 0.7.0)
+    #[serde(default)]
+    pub sync_version: u32,
     /// Backend kind
     pub backend: BackendKind,
 }
@@ -928,8 +932,6 @@ pub enum UpdateNeeded {
     App,
     /// The server is older than the app
     Server,
-    /// The versions differ, but which one is newer is unclear
-    AppOrServer,
 }
 
 /// Sync status shown in the desktop app.
@@ -958,10 +960,10 @@ pub struct SyncStatus {
     pub last_pulled: u32,
     /// Why the last sync or connection attempt failed
     pub last_error: Option<String>,
-    /// The server's version, once the app talked to it
+    /// The server's release version, once the app talked to it
     pub server_version: Option<String>,
-    /// Set when the app and the server run different versions: they only
-    /// sync when both are on the same version
+    /// Set when the app and the server have different sync versions
+    /// ([`crate::remote::SYNC_VERSION`]): they don't sync then
     pub update_needed: Option<UpdateNeeded>,
 }
 

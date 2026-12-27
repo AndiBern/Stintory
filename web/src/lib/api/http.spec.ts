@@ -15,7 +15,7 @@ function fakeFetch(status: number, body: unknown): typeof fetch {
 
 describe('HttpApi', () => {
 	it('parses JSON responses', async () => {
-		const info = { name: 'Stintory', version: '0.1.0', backend: 'server' };
+		const info = { name: 'Stintory', version: '2026.12.1', syncVersion: 1, backend: 'server' };
 		const api = new HttpApi('/api/v1', fakeFetch(200, info));
 		await expect(api.getInfo()).resolves.toEqual(info);
 	});
