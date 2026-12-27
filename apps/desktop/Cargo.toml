@@ -48,7 +48,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 uuid.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
-libloading = "0.7"
+libloading = "0.9"
 
 [lints]
 workspace = true
