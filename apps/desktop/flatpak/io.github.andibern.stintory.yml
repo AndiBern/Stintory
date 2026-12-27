@@ -17,7 +17,7 @@ runtime: org.gnome.Platform
 runtime-version: "51"
 sdk: org.gnome.Sdk
 sdk-extensions:
-  - org.freedesktop.Sdk.Extension.node24
+  - org.freedesktop.Sdk.Extension.node26
 # GTK takes the program name from argv[0], and Wayland compositors find the
 # window's icon through the desktop file named after it. So the command is
 # a link named like the app id (see the install steps below).
@@ -44,7 +44,7 @@ modules:
   - name: stintory
     buildsystem: simple
     build-options:
-      append-path: /usr/lib/sdk/node24/bin
+      append-path: /usr/lib/sdk/node26/bin
       env:
         CARGO_HOME: /run/build/stintory/.cargo
         RUSTUP_HOME: /run/build/stintory/.rustup

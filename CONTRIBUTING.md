@@ -43,7 +43,7 @@ Want to add a game? [docs/games/adding-a-game.md](docs/games/adding-a-game.md) l
 
 Requirements:
 - Rust (stable, via `rustup`; the version is pinned in `rust-toolchain.toml`)
-- Node.js ≥ 24 + [pnpm](https://pnpm.io/installation) (the version is pinned in `package.json`)
+- Node.js ≥ 26 + [pnpm](https://pnpm.io/installation) (the version is pinned in `package.json`)
 - Linux: WebKitGTK 4.1 and GTK 3 development packages, see the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/)
   - openSUSE: `sudo zypper install webkitgtk3-devel gtk3-devel libsoup-devel librsvg-devel libayatana-appindicator3-devel libopenssl-devel`
   - Debian/Ubuntu: `sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev librsvg2-dev libayatana-appindicator3-dev libssl-dev`
