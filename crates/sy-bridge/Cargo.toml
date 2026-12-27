@@ -25,7 +25,7 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["f
 
 [target.'cfg(windows)'.dependencies]
 sy-source-iracing.workspace = true
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
   "Win32_Foundation",
   "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_Threading",
@@ -37,7 +37,7 @@ sy-store.workspace = true
 
 # examples/fake_lmu.rs publishes a fake LMU_Data (Windows/Wine)
 [target.'cfg(windows)'.dev-dependencies]
-windows = { version = "0.62", features = [
+windows = { version = "0.101", features = [
   "Win32_Foundation",
   "Win32_Security",
   "Win32_System_Memory",
