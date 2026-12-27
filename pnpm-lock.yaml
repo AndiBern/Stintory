@@ -186,7 +186,7 @@ importers:
   .:
     devDependencies:
       '@tauri-apps/cli':
-        specifier: ^2.12.4
+        specifier: ^2.13.1
         version: 2.13.1
 
   web:
