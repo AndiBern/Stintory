@@ -1,0 +1,98 @@
+# SPDX-FileCopyrightText: 2026 The Stintory Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Dependency updates as pull requests. Minor and patch updates of the libraries
+# (cargo, npm) come bundled in one pull request each and mostly change only the
+# lock file: a version requirement is raised only if it doesn't allow the new
+# version. Their major updates come on their own. Security updates ignore the
+# cooldown.
+
+version: 2
+
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 1
+    versioning-strategy: increase-if-necessary
+    # transitive crates in Cargo.lock too, not only direct dependencies
+    allow:
+      - dependency-type: all
+    commit-message:
+      prefix: chore
+    # a dependency goes to the first group it matches
+    groups:
+      cargo-minor-patch:
+        update-types: [minor, patch]
+      # released together, and only work together
+      arrow:
+        patterns: ["arrow-*", "parquet"]
+
+  # the root package.json with its workspace web/
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 1
+    versioning-strategy: increase-if-necessary
+    commit-message:
+      prefix: chore
+    groups:
+      npm-minor-patch:
+        update-types: [minor, patch]
+      # released together, and only work together
+      vitest:
+        patterns: ["vitest", "@vitest/*"]
+    ignore:
+      # follows the Node.js version in CI and docker/Dockerfile
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  # the workflows in .github/workflows; not the versions written inside them
+  # (Node.js, the postgres service), those are changed by hand
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 1
+    commit-message:
+      prefix: chore
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  # docker/Dockerfile. A new Node.js version belongs in the workflows and
+  # @types/node too, a new Rust version in rust-toolchain.toml.
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 1
+    commit-message:
+      prefix: chore
+
+  # docker/compose*.yml. A new Postgres major version can't read the data of
+  # the old one: existing servers have to migrate it.
+  - package-ecosystem: docker-compose
+    directory: /docker
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 1
+    commit-message:
+      prefix: chore
+
+  # rust-toolchain.toml; rust-version in Cargo.toml is changed by hand
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 1
+    commit-message:
+      prefix: chore
